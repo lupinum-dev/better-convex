@@ -24,7 +24,7 @@
     "vue": "3.5.44"
   },
   "devDependencies": {
-    "@types/node": "22.20.5",
+    "@types/node": "22.20.7",
     "convex-test": "^0.0.67",
     "typescript": "~5.9.3",
     "vite": "8.3.5",
