@@ -28,7 +28,7 @@ overrides:
   'express@5>qs': 6.16.1
   'body-parser@2>qs': 6.16.1
   esbuild: 0.28.2
-  sharp: 0.35.5
+  sharp: 0.35.6
   hono: 4.13.18
   ip-address: 10.7.6
 
