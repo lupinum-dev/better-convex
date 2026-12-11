@@ -159,7 +159,7 @@
     "@nuxt/module-builder": "1.0.2",
     "@nuxt/schema": "4.6.4",
     "@nuxt/test-utils": "^4.3.4",
-    "@types/node": "22.20.5",
+    "@types/node": "22.20.8",
     "@vitejs/plugin-vue": "^6.0.10",
     "@vitest/browser-playwright": "^4.1.12",
     "@vitest/coverage-v8": "^4.1.12",
