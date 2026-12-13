@@ -190,19 +190,26 @@ pnpm exec better-convex-nuxt convex run auth:rotateSigningKey '{}'
 On a fresh deployment the result has an empty `previousKids`. A previous key
 means the deployment is not fresh: stop and check it instead of reusing state.
 
-Email delivery with Resend:
+Email delivery with Resend (default) or Sequenzy:
 
 ```bash
+# Resend (default)
 printf '%s' "$RESEND_API_KEY" | pnpm exec better-convex-nuxt convex env set RESEND_API_KEY
 pnpm exec better-convex-nuxt convex env set RESEND_FROM_EMAIL invites@example.com
+
+# Or Sequenzy (set EMAIL_PROVIDER=sequenzy, or omit RESEND_API_KEY)
+pnpm exec better-convex-nuxt convex env set EMAIL_PROVIDER sequenzy
+printf '%s' "$SEQUENZY_API_KEY" | pnpm exec better-convex-nuxt convex env set SEQUENZY_API_KEY
+pnpm exec better-convex-nuxt convex env set SEQUENZY_FROM_EMAIL invites@example.com
+# Optional endpoint override: SEQUENZY_API_URL=https://api.sequenzy.com/api/v1/transactional/send
 ```
 
-Load `RESEND_API_KEY` from your secret manager without printing it or placing it
-in shell history.
+Load API keys from your secret manager without printing them or placing them
+in shell history. `SEQUENZY_FROM_EMAIL` falls back to `RESEND_FROM_EMAIL` when unset.
 
-Without Resend configured, localhost/test runs log sign-in codes and invitation
-links for manual testing. Non-local deployments fail fast instead of pretending
-email was sent.
+Without an email provider configured, localhost/test runs log sign-in codes and
+invitation links for manual testing. Non-local deployments fail fast instead of
+pretending email was sent.
 
 Also configure the Nuxt public Convex URLs in the `.env.local` created by
 `pnpm convex:configure`:
