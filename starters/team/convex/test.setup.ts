@@ -14,6 +14,10 @@ process.env.BETTER_AUTH_SECRETS ??=
 // developer or CI delivery credential that could send real email.
 delete process.env.RESEND_API_KEY
 delete process.env.RESEND_FROM_EMAIL
+delete process.env.EMAIL_PROVIDER
+delete process.env.SEQUENZY_API_KEY
+delete process.env.SEQUENZY_FROM_EMAIL
+delete process.env.SEQUENZY_API_URL
 
 export const modules = import.meta.glob('./**/*.ts', {
   eager: false,
