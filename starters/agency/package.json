@@ -24,7 +24,7 @@
     "@types/node": "^25.0.0",
     "convex-test": "^0.0.67",
     "typescript": "~5.9.3",
-    "vite": "8.3.5",
+    "vite": "8.3.7",
     "vitest": "^4.1.12",
     "vue-tsc": "^3.3.14"
   },
