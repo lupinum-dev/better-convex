@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "convexVersion": "1.48.0",
-  "backendVersion": "precompiled-2026-10-10-72ce13c",
+  "convexVersion": "1.52.0",
+  "backendVersion": "precompiled-2026-12-21-26984c6",
   "artifacts": [
     {
       "platform": "darwin",
       "arch": "arm64",
       "filename": "convex-local-backend-aarch64-apple-darwin.zip",
-      "archiveSha256": "fbaf2dcff35c57a16f1f6a804fd505ba562fcc7f6898c170b4e0f7f0c46c0881",
-      "sha256": "ddcb97720542fde286a629a4a498c528c5fa9dfa47c5642dfe1d7dc19bd20db6"
+      "archiveSha256": "8cd3d17bde397cea7fdd1e44e9ddba552c361b54491cdbd87f546044a6009f0a",
+      "sha256": "d27686136bd50ed9cc828d46f2f5554b56be9ac9066809463da2ca4e1fa19b1d"
     },
     {
       "platform": "linux",
       "arch": "x64",
       "filename": "convex-local-backend-x86_64-unknown-linux-gnu.zip",
-      "archiveSha256": "fcc51faa1168011819eec9aba85bf6959a6a7ce3929381cdc21c7da29f4bf3d5",
-      "sha256": "5584895149cd6af74624ccbc038b2ada14ec771b6374e4ce252080a115ba5255"
+      "archiveSha256": "8020335d94d53b349d02deacf1e1e40e8789609f8daf8454822f5e5cfd61773e",
+      "sha256": "ae48c7e084535c608a776aed0e12eff106d7381c41a552bfc3e99f1fb2ba7eaa"
     }
   ]
 }

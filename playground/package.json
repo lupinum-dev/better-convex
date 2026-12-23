@@ -8,6 +8,6 @@
     "better-auth": "1.7.16"
   },
   "peerDependencies": {
-    "convex": "1.48.0"
+    "convex": "1.52.0"
   }
 }
