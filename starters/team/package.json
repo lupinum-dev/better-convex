@@ -23,7 +23,7 @@
     "@convex-dev/rate-limiter": "^0.4.2",
     "@lupinum/better-convex-nuxt": "1.1.0",
     "better-auth": "1.7.16",
-    "convex": "1.48.0",
+    "convex": "1.52.0",
     "nuxt": "4.6.4",
     "vue": "3.5.44",
     "zod": "4.6.7"
@@ -35,7 +35,7 @@
     "convex-test": "^0.0.67",
     "playwright": "^1.64.1",
     "typescript": "~5.9.3",
-    "vite": "8.3.5",
+    "vite": "8.3.8",
     "vitest": "^4.1.12",
     "vue-router": "^5.1.0",
     "vue-tsc": "^3.3.14"

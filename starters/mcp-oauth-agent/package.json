@@ -19,7 +19,7 @@
     "@lupinum/better-convex-nuxt": "1.1.0",
     "@modelcontextprotocol/server": "2.3.1",
     "better-auth": "1.7.16",
-    "convex": "1.48.0",
+    "convex": "1.52.0",
     "nuxt": "4.6.4",
     "vue": "3.5.44"
   },
@@ -27,7 +27,7 @@
     "@types/node": "22.20.5",
     "convex-test": "^0.0.67",
     "typescript": "~5.9.3",
-    "vite": "8.3.5",
+    "vite": "8.3.8",
     "vitest": "^4.1.12",
     "vue-tsc": "^3.3.14"
   },
