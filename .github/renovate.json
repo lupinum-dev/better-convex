@@ -12,6 +12,6 @@
     { "groupName": "Convex ecosystem", "matchPackageNames": ["convex", "convex-*", "@convex-dev/**"] },
     { "description": "The three exact Better Auth peers move together; a PR with one of them fails strict peer checks.", "groupName": "Better Auth", "matchPackageNames": ["better-auth", "@better-auth/**"] },
     { "description": "Stay on h3 v1 while Nuxt/Nitro remains on the 1.x line.", "matchPackageNames": ["h3"], "allowedVersions": "<2.0.0" },
-    { "description": "Newer convex-helpers need convex >=1.43 (0.1.125+: >=1.46), above our convex peer floor 1.42.2 (D67).", "matchPackageNames": ["convex-helpers"], "allowedVersions": "<=0.1.120" }
+    { "description": "convex-helpers 0.1.137+ needs convex >=1.49, above our convex peer floor 1.46.0 (D67).", "matchPackageNames": ["convex-helpers"], "allowedVersions": "<0.1.137" }
   ]
 }

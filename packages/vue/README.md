@@ -23,12 +23,12 @@ Use [`@lupinum/better-convex-nuxt`](https://www.npmjs.com/package/@lupinum/bette
 
 - Node.js `^22.19.0 || ^24.11.0 || >=26.0.0`
 - Vue `>=3.5 <4`
-- Convex `>=1.42.2 <2`
+- Convex `>=1.46.0 <2`
 
 ## Installation
 
 ```bash
-pnpm add @lupinum/better-convex-vue convex@^1.42.2 vue@^3.5.0
+pnpm add @lupinum/better-convex-vue convex@^1.46.0 vue@^3.5.0
 ```
 
 ## Quick start
