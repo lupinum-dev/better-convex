@@ -61,8 +61,10 @@ const authOrigin = 'http://localhost:3050'
 // The WebSocket admission close was reviewed against this backend source commit
 // (precompiled-2026-09-28: crates/sync/src/worker.rs and crates/application/src/api.rs reject
 // non-root component paths for non-admin identities before execution, unchanged since 44f7aa7).
-// precompiled-2026-10-10-72ce13c has both files byte-identical to 5c7cb5b (same git blobs).
-const admissionGuardSourceCommit = '72ce13c379fe6dbdfc305bc8ad699c5663c68c2a'
+// Reviewed again for precompiled-2026-12-21-26984c6 (diff of both files from 72ce13c): the five
+// non-root checks and their call sites are unchanged. The diff drops metric labels and keeps
+// subscriptions when a refreshed token has an equivalent identity.
+const admissionGuardSourceCommit = '26984c6a3edad03fda0d181642f0eb25b1107ed2'
 const totalRequests = 200
 const lanes = 20
 const iterations = totalRequests / lanes
