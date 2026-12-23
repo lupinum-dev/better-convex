@@ -1,5 +1,13 @@
 # @lupinum/better-convex-vue
 
+## 1.2.0
+
+### Minor Changes
+
+- [#394](https://github.com/lupinum-dev/better-convex/pull/394) [`9db22a4`](https://github.com/lupinum-dev/better-convex/commit/9db22a484fa2d4aa6a2e3bda44911a77c86a7932) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the minimum Convex version from 1.42.2 to 1.46.0.
+  
+  The Nuxt module needs it for `convex-helpers` 0.1.132, which fixes GHSA-g5c8-w9fp-h5vm and GHSA-wpxp-gqx6-4p5w. Update `convex` in your app first if it is older.
+
 ## 1.1.0
 
 ### Minor Changes
