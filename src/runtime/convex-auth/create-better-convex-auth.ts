@@ -358,7 +358,22 @@ export interface BetterConvexDeleteUserOptions<DataModel extends GenericDataMode
   ) => void | Promise<void>
 }
 
-export interface CreateBetterConvexAuthOptions<DataModel extends GenericDataModel> {
+/** `triggers` run only through `authFunctions`, so handlers without it are a type error. */
+type TriggerOptions<DataModel extends GenericDataModel> =
+  | {
+      /** Usually `internal.auth`: the module that exports `auth.triggerFunctions()`. */
+      readonly authFunctions: AuthFunctions
+      readonly triggers: AuthComponentTriggers<DataModel>
+    }
+  | {
+      readonly authFunctions?: AuthFunctions
+      readonly triggers?: Record<string, never>
+    }
+
+export type CreateBetterConvexAuthOptions<DataModel extends GenericDataModel> =
+  BaseAuthOptions<DataModel> & TriggerOptions<DataModel>
+
+interface BaseAuthOptions<DataModel extends GenericDataModel> {
   readonly appName?: string
   readonly deleteUser?: BetterConvexDeleteUserOptions<DataModel>
   /** Experimental: not covered by semver. Requires a local auth component with anonymous(). */
@@ -366,12 +381,10 @@ export interface CreateBetterConvexAuthOptions<DataModel extends GenericDataMode
     readonly anonymous?: true | ReviewedAnonymousOptions
   }
   readonly account?: BetterConvexAccountPolicy
-  readonly authFunctions?: AuthFunctions
   readonly beforeUserCreate?: (input: {
     readonly ctx: AuthCtx<DataModel>
     readonly user: BetterConvexPendingUser
   }) => BetterConvexUserCreateDecision | Promise<BetterConvexUserCreateDecision>
-  readonly triggers?: AuthComponentTriggers<DataModel>
   /** The one delivery hook for every auth email. See {@link BetterConvexAuthEmail}. */
   readonly email?: BetterConvexAuthEmailSender<DataModel>
   /**
@@ -1265,11 +1278,12 @@ export function createBetterConvexAuth<
   Api extends AuthAdapterComponentApi = AuthAdapterComponentApi,
 >(
   component: Api,
-  options: Omit<CreateBetterConvexAuthOptions<DataModel>, 'organization'> & {
-    readonly organization: ReviewedOrganizationOptions<
-      OrganizationOptions & { readonly teams: { readonly enabled: true } }
-    >
-  },
+  options: Omit<BaseAuthOptions<DataModel>, 'organization'> &
+    TriggerOptions<DataModel> & {
+      readonly organization: ReviewedOrganizationOptions<
+        OrganizationOptions & { readonly teams: { readonly enabled: true } }
+      >
+    },
 ): BetterConvexAuth<DataModel, BetterConvexTeamOrganizationAuthInstance>
 export function createBetterConvexAuth<
   DataModel extends GenericDataModel,
@@ -1277,9 +1291,10 @@ export function createBetterConvexAuth<
   Options extends OrganizationOptions = OrganizationOptions,
 >(
   component: Api,
-  options: Omit<CreateBetterConvexAuthOptions<DataModel>, 'organization'> & {
-    readonly organization: ReviewedOrganizationOptions<Options>
-  },
+  options: Omit<BaseAuthOptions<DataModel>, 'organization'> &
+    TriggerOptions<DataModel> & {
+      readonly organization: ReviewedOrganizationOptions<Options>
+    },
 ): BetterConvexAuth<DataModel, BetterConvexOrganizationAuthInstance<Options>>
 export function createBetterConvexAuth<
   DataModel extends GenericDataModel,

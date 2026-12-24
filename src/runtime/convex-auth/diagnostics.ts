@@ -149,3 +149,13 @@ export function logAuthEmailFailure(
     cause: sanitizeAuthCause(redacted),
   })
 }
+
+/**
+ * Name the trigger handlers that cannot run, and the lines that connect them. The annotation is
+ * needed: `internal.auth` contains the type of this very `auth`, a circle for TypeScript.
+ */
+export function logTriggersNotConnected(handlers: readonly string[]): void {
+  console.warn(
+    `[better-convex] AUTH_TRIGGERS_NOT_CONNECTED: ${handlers.join(', ')} did not run, because createBetterConvexAuth has "triggers" but no matching "authFunctions". Add this line above it: const authFunctions: AuthFunctions = internal.auth - then pass authFunctions in its options, and export this from the same file: const { onCreate, onUpdate, onDelete } = auth.triggerFunctions()`,
+  )
+}
