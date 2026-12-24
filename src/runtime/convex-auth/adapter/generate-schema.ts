@@ -133,6 +133,17 @@ const legacyFields: Readonly<Record<string, Readonly<Record<string, AuthFieldKin
 }
 
 /**
+ * Columns a later major release will write, by logical model. 1.x never writes
+ * or reads them; they are declared now because Convex refuses a schema that
+ * lacks a column stored rows contain, so without them that release could not be
+ * rolled back. In the metadata they are `legacyFields`: same rules, other reason.
+ */
+const reservedFields: Readonly<Record<string, Readonly<Record<string, AuthFieldKind>>>> = {
+  // 2.0 stores the user's `bcnSecurityGeneration` at the moment of consent.
+  oauthConsent: { bcnSecurityGeneration: 'number' },
+}
+
+/**
  * Component-owned fields added after the 1.0.0 betas, by logical model. Beta
  * rows lack them, so each is an optional Convex column: the schema push accepts
  * those rows, and the adapter writes the field on every new row. Code that
@@ -331,8 +342,8 @@ function buildMetadata(tables: BetterAuthDBSchema): AuthSchemaMetadata {
       }
     }
 
-    const legacy = legacyFields[logicalModelName]
-    for (const name of Object.keys(legacy ?? {})) {
+    const legacy = { ...legacyFields[logicalModelName], ...reservedFields[logicalModelName] }
+    for (const name of Object.keys(legacy)) {
       if (fields[name]) {
         throw new Error(`AUTH_SCHEMA_LEGACY_FIELD_COLLISION:${physicalModelName}.${name}`)
       }
@@ -342,7 +353,7 @@ function buildMetadata(tables: BetterAuthDBSchema): AuthSchemaMetadata {
       physicalName: physicalModelName,
       fields,
       indexes: buildIndexes(logicalModelName, fields, table.indexes ?? []),
-      ...(legacy ? { legacyFields: { ...legacy } } : {}),
+      ...(Object.keys(legacy).length > 0 ? { legacyFields: legacy } : {}),
     }
   }
   for (const model of Object.values(models)) {
@@ -395,7 +406,7 @@ function renderSchema(metadata: AuthSchemaMetadata): string {
     const legacy = Object.entries(model.legacyFields ?? {})
       .map(
         ([name, kind]) =>
-          `\n    // Retired column: optional so earlier rows validate; never read or written.\n    ${/^[A-Z_$][\w$]*$/iu.test(name) ? name : JSON.stringify(name)}: v.optional(${validatorForKind(kind)}),`,
+          `\n    // ${reservedFields[model.logicalName]?.[name] ? 'Reserved for a later release, so it can be rolled back;' : 'Retired column: optional so earlier rows validate;'} never read or written.\n    ${/^[A-Z_$][\w$]*$/iu.test(name) ? name : JSON.stringify(name)}: v.optional(${validatorForKind(kind)}),`,
       )
       .join('')
     const indexCalls = model.indexes.map(

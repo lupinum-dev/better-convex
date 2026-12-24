@@ -44,8 +44,8 @@ export interface AuthModelMetadata {
   fields: Readonly<Record<string, AuthFieldMetadata>>
   indexes: readonly AuthIndexMetadata[]
   /**
-   * Columns an earlier release stored that Better Auth no longer defines, by
-   * physical name. They are optional in the Convex schema so existing rows
+   * Columns only another release stores, by physical name: retired by Better
+   * Auth, or reserved for a later major version. They are optional in the Convex schema so existing rows
    * still validate; the adapter never writes, reads, filters or indexes them.
    */
   legacyFields?: Readonly<Record<string, AuthFieldKind>>

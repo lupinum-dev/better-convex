@@ -774,3 +774,37 @@ describe('beta refresh tokens after the 1.0 upgrade', () => {
     expect(decodeJwt(renewed.body.access_token)).toMatchObject({ bcn_grant_id: 'consent' })
   })
 })
+
+describe('consents that a later major version stored before a rollback', () => {
+  it('validates, renews and ignores the reserved security generation', async () => {
+    const { test, request } = await init()
+    const consent = await test.query(component.adapter.findOne, {
+      model: 'oauthConsent',
+      where: [{ field: 'id', value: 'consent' }],
+    })
+    expect(consent).not.toBeNull()
+    await test.mutation(component.adapter.deleteOne, {
+      model: 'oauthConsent',
+      where: [{ field: 'id', value: 'consent' }],
+    })
+    await test.mutation(component.betaStorage.insert, {
+      table: 'oauthConsent',
+      row: { ...consent, bcnSecurityGeneration: 3 },
+    })
+
+    expect((await request()).status).toBe(200)
+    expect(
+      await test.query(component.adapter.findOne, {
+        model: 'oauthConsent',
+        where: [{ field: 'id', value: 'consent' }],
+      }),
+    ).toEqual(consent)
+    await expect(
+      test.mutation(component.adapter.updateOne, {
+        model: 'oauthConsent',
+        where: [{ field: 'id', value: 'consent' }],
+        update: { bcnSecurityGeneration: 4 },
+      }),
+    ).rejects.toThrow('AUTH_FIELD_UNKNOWN:oauthConsent.bcnSecurityGeneration')
+  })
+})

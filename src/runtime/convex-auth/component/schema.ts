@@ -220,6 +220,8 @@ export const tables = {
     scopes: v.array(v.string()),
     createdAt: v.union(v.null(), v.number()),
     updatedAt: v.union(v.null(), v.number()),
+    // Reserved for a later release, so it can be rolled back; never read or written.
+    bcnSecurityGeneration: v.optional(v.number()),
   })
     .index("id", ["id"])
     .index("clientId_userId", ["clientId","userId"])
@@ -248,7 +250,7 @@ export const tables = {
 const schema = defineSchema(tables)
 // prettier-ignore
 Object.defineProperty(schema, '__betterConvexNuxtAuthSchemaFingerprint', {
-  value: "bcn-auth-schema-v2:f52e7dbe543dd7f3",
+  value: "bcn-auth-schema-v2:d18ccfe64ffd09d5",
 })
 
 export default schema
