@@ -53,14 +53,18 @@ describe('OAuth authorization codes on the MCP starter', () => {
       resource: clients.resource,
       ...overrides,
     })
-  const redeemConfidential = (grant: AuthorizationGrant, secret: string) =>
+  const redeemConfidential = (
+    grant: AuthorizationGrant,
+    secret: string,
+    redirectUri = CONFIDENTIAL_CALLBACK,
+  ) =>
     redeemCode(
       fixture.origin,
       {
         code: grant.code,
         code_verifier: grant.verifier,
         grant_type: 'authorization_code',
-        redirect_uri: CONFIDENTIAL_CALLBACK,
+        redirect_uri: redirectUri,
         resource: clients.resource,
       },
       `Basic ${Buffer.from(`${confidential.id}:${secret}`).toString('base64')}`,
@@ -197,6 +201,31 @@ describe('OAuth authorization codes on the MCP starter', () => {
       await redeemConfidential(grant, confidential.secret),
       'invalid_grant',
       'OAUTH_CODE_CONFIDENTIAL_REPLAY_ACCEPTED',
+    )
+  })
+
+  it('mints nothing at another registered callback, and the code stays single-use', async () => {
+    const grant = await authorize(confidential.id)
+    const before = await counts()
+    expectRejected(
+      await redeemConfidential(
+        grant,
+        confidential.secret,
+        'https://client.example.test/oauth/other-callback',
+      ),
+      'invalid_grant',
+      'OAUTH_CODE_OTHER_CALLBACK_MINTED',
+    )
+    expect(await counts(), 'OAUTH_CODE_OTHER_CALLBACK_PERSISTED_TOKEN').toEqual(before)
+    expectMinted(
+      await redeemConfidential(grant, confidential.secret),
+      'OAUTH_CODE_CALLBACK_CHECK_BURNED_CODE',
+      confidential.id,
+    )
+    expectRejected(
+      await redeemConfidential(grant, confidential.secret),
+      'invalid_grant',
+      'OAUTH_CODE_CALLBACK_REPLAY_ACCEPTED',
     )
   })
 

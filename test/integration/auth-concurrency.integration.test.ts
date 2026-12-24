@@ -33,6 +33,7 @@ function convexClient(url: string, adminKey?: string): AdminClient {
 const ref = (name: string) => makeFunctionReference(name) as unknown as Ref
 const race = {
   create: ref('authConcurrency:createRaceRow'),
+  createFromAction: ref('authConcurrency:createRaceRowsFromAction'),
   createWithFailingTrigger: ref('authConcurrency:createRaceRowWithFailingTrigger'),
   consume: ref('authConcurrency:consumeRaceRow'),
   consumeWithFailingTrigger: ref('authConcurrency:consumeRaceRowWithFailingTrigger'),
@@ -464,6 +465,18 @@ describe('auth adapter on the pinned backend', () => {
     expect(failures(identities), 'AUTH_COMPOUND_UNIQUE_RACE_UNEXPECTED_FAILURE').toEqual([
       'AUTH_UNIQUE_CONFLICT:account.providerId_accountId',
     ])
+  })
+
+  // Catches: the conflict text not reaching an action across the component boundary. The adapter
+  // recognizes it there, so that two code requests at once do not answer 500.
+  it('tells an action which of two concurrent creates of one code lost', async () => {
+    const results = (await client.action(race.createFromAction, {
+      id: `code-race-${randomUUID()}`,
+    })) as string[]
+    expect(results.filter((result) => result === 'created')).toHaveLength(1)
+    expect(results.find((result) => result !== 'created')).toContain(
+      'AUTH_UNIQUE_CONFLICT:verification.id',
+    )
   })
 
   it('consumes a row once and loses no concurrent increment', async () => {
