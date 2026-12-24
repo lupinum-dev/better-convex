@@ -1,55 +1,56 @@
 #!/usr/bin/env node
-// The Nuxt 5 lane: runs the repository's own Nuxt checks against the Nuxt 5 nightly pinned in
+// The Nuxt 5 lane: runs the repository's own Nuxt checks against the Nuxt 5 pre-release pinned in
 // test/packed/nuxt5.json. It rewrites package.json, pnpm-workspace.yaml and pnpm-lock.yaml in
 // place, so run it only in a throwaway checkout (CI, or a detached worktree; see
 // test/TESTING.md). The committed files stay on Nuxt 4 with strict peers.
 //
 // check-starters.mjs and check-nuxt-lifecycle-consumer.mjs import the helpers below for their
-// `--nuxt5` flag, so the aliases and the peer rules are defined once.
+// `--nuxt5` flag, so the versions and the peer rules are defined once.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(import.meta.dirname, '../..')
-const { nightly, cli } = JSON.parse(readFileSync(join(import.meta.dirname, 'nuxt5.json'), 'utf8'))
-if (!/^5\.0\.0-\d{10}-[0-9a-f]{7}$/.test(nightly)) {
-  throw new Error(`test/packed/nuxt5.json: unexpected nightly version ${JSON.stringify(nightly)}`)
-}
-if (!/^4\.\d+\.\d+-\d{10}-[0-9a-f]{7}$/.test(cli)) {
-  throw new Error(`test/packed/nuxt5.json: unexpected cli version ${JSON.stringify(cli)}`)
+const { nuxt, nitro } = JSON.parse(readFileSync(join(import.meta.dirname, 'nuxt5.json'), 'utf8'))
+if (!/^5\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(nuxt)) {
+  throw new Error(`test/packed/nuxt5.json: unexpected nuxt version ${JSON.stringify(nuxt)}`)
 }
 
-/** The nightly packages, as pnpm aliases. */
-export const nuxt5Aliases = Object.freeze({
-  nuxt: `npm:nuxt-nightly@${nightly}`,
-  '@nuxt/kit': `npm:@nuxt/kit-nightly@${nightly}`,
-  '@nuxt/schema': `npm:@nuxt/schema-nightly@${nightly}`,
+/** The Nuxt packages, at one version. */
+export const nuxt5Versions = Object.freeze({
+  nuxt,
+  '@nuxt/kit': nuxt,
+  '@nuxt/schema': nuxt,
 })
 
-// @nuxt/cli (3.x, through @nuxt/module-builder) and the nightly cli still declare an
-// @nuxt/schema peer that excludes 5. Allowed only inside the lane.
+// What Nuxt 5 leaves to the app: the server engine, Vue and the router.
+const appPackages = { nitro, vue: '^3.5.46', 'vue-router': '^5.5.1' }
+// The starters pin older versions of these than Nuxt 5 accepts.
+const appOverrides = { vue: appPackages.vue, vite: '^8.4.0' }
+
+// @nuxt/cli (also through @nuxt/module-builder) still declares an @nuxt/schema peer that
+// excludes 5. Allowed only inside the lane.
 const peerRules = {
-  '@nuxt/cli-nightly>@nuxt/schema': '^5.0.0-0',
   '@nuxt/cli>@nuxt/schema': '^4.4.6 || ^5.0.0-0',
 }
-// pnpm 10 cannot match the nightlies' aliased peers (`nuxt: npm:nuxt-nightly@…`) and fails
-// strict peers, so every lane install uses the repository's pnpm 11. pnpm 11 also installs
-// nuxt-nightly's required rolldown peer on its own.
+// Every lane install uses the repository's pnpm, also in the packed apps.
 const { packageManager } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 
 /**
- * Moves an app manifest to the nightly: every `nuxt`, `@nuxt/kit` and `@nuxt/schema` entry it
- * already has becomes the alias, and it installs with the repository's pnpm.
+ * Moves an app manifest to Nuxt 5: every `nuxt`, `@nuxt/kit` and `@nuxt/schema` entry it
+ * already has gets the pinned version, it installs what Nuxt 5 leaves to the app, and it uses
+ * the repository's pnpm.
  */
 export function toNuxt5Manifest(manifest) {
   for (const section of [manifest.dependencies, manifest.devDependencies]) {
-    for (const name of Object.keys(nuxt5Aliases)) {
-      if (section?.[name]) section[name] = nuxt5Aliases[name]
+    for (const name of Object.keys(nuxt5Versions)) {
+      if (section?.[name]) section[name] = nuxt5Versions[name]
     }
+    if (section?.nuxt) Object.assign(section, appPackages)
   }
   if (!manifest.dependencies?.nuxt && !manifest.devDependencies?.nuxt) {
-    throw new Error(`${manifest.name}: no nuxt dependency to move to the nightly`)
+    throw new Error(`${manifest.name}: no nuxt dependency to move to Nuxt 5`)
   }
   manifest.packageManager = packageManager
   return manifest
@@ -63,11 +64,12 @@ export function toNuxt5Workspace(text, names) {
   if (/^peerDependencyRules:/m.test(text)) {
     throw new Error('pnpm-workspace.yaml already has peerDependencyRules; merge them by hand')
   }
-  // `nuxt-nightly` depends on `@nuxt/cli: npm:@nuxt/cli-nightly@latest`; pin it so the CLI that
-  // runs prepare, typecheck and build does not float. Only a parent-scoped override matches it.
-  const overrides =
-    names.map((name) => `  '${name}': '${nuxt5Aliases[name]}'\n`).join('') +
-    `  'nuxt-nightly>@nuxt/cli': 'npm:@nuxt/cli-nightly@${cli}'\n`
+  const overrides = Object.entries({
+    ...Object.fromEntries(names.map((name) => [name, nuxt5Versions[name]])),
+    ...appOverrides,
+  })
+    .map(([name, version]) => `  '${name}': '${version}'\n`)
+    .join('')
   const next = /^overrides:\n/m.test(text)
     ? text.replace(/^overrides:\n/m, `overrides:\n${overrides}`)
     : `${text.replace(/\n*$/, '\n')}overrides:\n${overrides}`
@@ -100,7 +102,7 @@ function rewriteRoot() {
         '  pnpm install --frozen-lockfile && pnpm build && node test/packed/nuxt5-lane.mjs',
     )
   }
-  // Refuse a checkout with other local changes: the lane leaves it on the nightly.
+  // Refuse a checkout with other local changes: the lane leaves it on Nuxt 5.
   const changed = git(['status', '--porcelain'])
     .split('\n')
     .filter(Boolean)
@@ -119,8 +121,8 @@ function rewriteRoot() {
   const workspacePath = join(root, 'pnpm-workspace.yaml')
   const workspace = readFileSync(workspacePath, 'utf8')
   // A second run in the same checkout keeps the first rewrite.
-  if (!workspace.includes(nuxt5Aliases.nuxt)) {
-    writeFileSync(workspacePath, toNuxt5Workspace(workspace, Object.keys(nuxt5Aliases)))
+  if (!/^peerDependencyRules:/m.test(workspace)) {
+    writeFileSync(workspacePath, toNuxt5Workspace(workspace, Object.keys(nuxt5Versions)))
   }
 }
 
@@ -146,13 +148,13 @@ function buildPlayground() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  console.log(`Nuxt 5 lane on nuxt-nightly@${nightly}`)
+  console.log(`Nuxt 5 lane on nuxt@${nuxt}`)
   rewriteRoot()
   step('pnpm', ['install', '--no-frozen-lockfile'])
   step('pnpm', ['--filter', './packages/*', 'build'])
   step('pnpm', ['exec', 'nuxt-module-build', 'prepare'])
   step('pnpm', ['typecheck:prepared'])
-  // The server helpers inside a `nuxt/server` handler, typed against the nightly's RequestEvent
+  // The server helpers inside a `nuxt/server` handler, typed against Nuxt 5's RequestEvent
   // and NuxtError (the fixture reads the built dist, like test:packed does on Nuxt 4).
   step('pnpm', ['exec', 'nuxi', 'prepare', '--cwd', 'test/fixtures/consumer-smoke'])
   step('pnpm', ['exec', 'nuxi', 'typecheck', '--cwd', 'test/fixtures/consumer-smoke'])
@@ -160,5 +162,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   buildPlayground()
   step(process.execPath, ['test/packed/check-auth-disabled-build-graph.mjs'])
   step('pnpm', ['test:e2e'])
-  console.log(`\nNuxt 5 lane passed on nuxt-nightly@${nightly}.`)
+  console.log(`\nNuxt 5 lane passed on nuxt@${nuxt}.`)
 }

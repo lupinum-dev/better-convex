@@ -372,7 +372,10 @@ export default defineNuxtModule<ModuleOptions>({
     // entry that the composables import as a plain file. Each copy has its own injection key, so
     // every composable failed with "plugin is not installed". Serving the package unbundled keeps
     // one copy; its own dependencies (`convex`, `vue`, `ohash`) are ESM or already transpiled.
-    const optimizeDeps = ((nuxt.options.vite ??= {}).optimizeDeps ??= {})
+    // Typed here because Nuxt 5 types these resolved options as always set, and Nuxt 4 does not.
+    const app: { vite?: { optimizeDeps?: { include?: string[]; exclude?: string[] } } } =
+      nuxt.options
+    const optimizeDeps = ((app.vite ??= {}).optimizeDeps ??= {})
     optimizeDeps.exclude ??= []
     if (!optimizeDeps.exclude.includes('@lupinum/better-convex-vue'))
       optimizeDeps.exclude.push('@lupinum/better-convex-vue')

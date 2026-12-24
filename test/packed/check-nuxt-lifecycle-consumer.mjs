@@ -28,7 +28,7 @@ function parseArguments(args) {
   let nuxt5 = false
   for (let index = 0; index < args.length; index += 1) {
     const name = args[index]
-    // Installs the consumer on the Nuxt 5 nightly pinned in test/packed/nuxt5.json.
+    // Installs the consumer on the Nuxt 5 alpha pinned in test/packed/nuxt5.json.
     if (name === '--nuxt5' && !nuxt5) {
       nuxt5 = true
       continue

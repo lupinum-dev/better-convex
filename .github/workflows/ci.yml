@@ -132,7 +132,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:starters
 
-  # The pinned Nuxt 5 nightly (test/packed/nuxt5.json). First the lifecycle consumer and the
+  # The pinned Nuxt 5 alpha (test/packed/nuxt5.json). First the lifecycle consumer and the
   # tutorial starter from tarballs built on Nuxt 4, like a release; then the root lane, which
   # rewrites package.json and the lockfile in this throwaway checkout. See test/TESTING.md.
   nuxt5:
