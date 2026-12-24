@@ -1762,7 +1762,7 @@ export function createBetterConvexAuthOwned<
       if (typeof userId !== 'string' || userId.length === 0) {
         throw new TypeError('AUTH_DELETE_USER_ID_INVALID')
       }
-      // The public instance types `$context` as unknown. Checked against Better Auth 1.7.16:
+      // The public instance types `$context` as unknown. Checked against Better Auth 1.7.31:
       // it resolves to its AuthContext, and `internalAdapter.deleteUser` is the deletion that
       // `/delete-user` runs, through this library's adapter and trigger handles.
       const context = (await (
