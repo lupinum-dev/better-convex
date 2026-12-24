@@ -318,13 +318,5 @@ pnpm typecheck
 pnpm build
 ```
 
-The `0.0.0` versions of `@lupinum/better-convex-functions` and
-`@lupinum/better-convex-agents` in `package.json` are placeholders: neither
-package is on npm yet, so this starter cannot be installed from npm before
-their first release, with or without `--frozen-lockfile`. The repository
-checks (`pnpm test:starters`) install the packed workspace packages in their
-place. `pnpm-lock.yaml` still records the last published tuple, with
-`@lupinum/better-convex-mcp`. After the first release, the pins move to the
-released version and the lockfile is regenerated in the same change.
 Better Auth owns its Kysely runtime; this starter does not add a standalone
 Kysely dependency.

@@ -396,7 +396,7 @@ describe.sequential('better-convex-nuxt auth init', () => {
         prompt: async (_message, defaultValue) => defaultValue,
         randomSecret: () => 'fixture-generated-secret-never-real',
       }),
-    ).rejects.toThrow('refuses production or unclassified authority')
+    ).rejects.toThrow('works only on a development, local, or anonymous deployment')
     await expectMissing('production-command-started')
   })
 })
