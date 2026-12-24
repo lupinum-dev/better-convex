@@ -212,6 +212,18 @@ function configuredTriggerModels<DataModel extends GenericDataModel>(
   )
 }
 
+/**
+ * Better Auth stores a code under an id derived from its identifier. When two requests race, it
+ * reads the code of the winner, but only for an error it knows as a unique violation. So the
+ * component's conflict gets the SQLSTATE code for one.
+ */
+function rethrowUniqueConflict(error: unknown): never {
+  if (error instanceof Error && error.message.includes('AUTH_UNIQUE_CONFLICT:')) {
+    throw Object.assign(error, { code: '23505' })
+  }
+  throw error
+}
+
 export function createConvexAuthAdapter<
   DataModel extends GenericDataModel,
   Api extends AuthAdapterComponentApi,
@@ -290,14 +302,16 @@ export function createConvexAuthAdapter<
           model: string
         }): Promise<T> => {
           requireWritableAuthCtx(ctx)
-          const created = await ctx.runMutation(component.adapter.create, {
-            model,
-            data: await idTokens.protect(model, data),
-            ...(model === 'oauthRefreshToken'
-              ? { oauthRefreshParentId: await takeOAuthRefreshParent() }
-              : {}),
-            onCreateHandle: await triggerHandle(model, 'onCreate'),
-          })
+          const created = await ctx
+            .runMutation(component.adapter.create, {
+              model,
+              data: await idTokens.protect(model, data),
+              ...(model === 'oauthRefreshToken'
+                ? { oauthRefreshParentId: await takeOAuthRefreshParent() }
+                : {}),
+              onCreateHandle: await triggerHandle(model, 'onCreate'),
+            })
+            .catch(rethrowUniqueConflict)
           return idTokens.reveal(model, created as T)
         },
         findOne: async <T>({
@@ -388,7 +402,11 @@ export function createConvexAuthAdapter<
         },
         delete: async ({ model, where }) => {
           requireWritableAuthCtx(ctx)
-          await ctx.runMutation(component.adapter.deleteOne, {
+          // Better Auth deletes codes by identifier, which is not unique: an address can
+          // have several, and every one of them must stop working.
+          const deleteRows =
+            model === 'verification' ? component.adapter.deleteMany : component.adapter.deleteOne
+          await ctx.runMutation(deleteRows, {
             model,
             where: toComponentWhere(where)!,
             onDeleteHandle: await relationshipTriggerHandle('onDelete'),
