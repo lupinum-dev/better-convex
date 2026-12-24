@@ -146,7 +146,7 @@ assertion on a permission boundary is not allowed.
 | Real backend | `pnpm test:integration`                                           | every PR (CI)                                                                   | existing + about 15 s for the approval page journey | OAuth and MCP over real HTTP, revocation, approve on the real runtime, the starter approval page                            |
 | Journeys     | `pnpm test:e2e --full`                                            | every PR (CI)                                                                   | existing                                            | Nuxt and auth journeys in the playground                                                                                    |
 | Consumers    | `pnpm test:starters`                                              | every PR (CI)                                                                   | existing + about 1–2 min for four consumers         | packed install, d.ts and exports, type-checking of four real app shapes (nested tenants, `allOf`, `sharedRows`, docs site)  |
-| Mutants      | `pnpm test:mutants`                                               | every PR, a parallel CI job in `ci.yml`, listed in the final `ci` job's `needs` | about 5–6 min serial, beside integration and e2e    | that each guard is checked by the test that claims to check it; tests that pass for the wrong reason                        |
+| Mutants      | `pnpm test:mutants`                                               | `main` and the Version packages PR, a CI job in the final `ci` job's `needs`    | about 5–6 min serial, beside integration and e2e    | that each guard is checked by the test that claims to check it; tests that pass for the wrong reason                        |
 | Cloud smoke  | `pnpm test:live` (`workflow_dispatch`)                            | once per release, on the Version packages PR head                               | about 5 min machine time                            | cloud runtime drift from the local pin, the Cloudflare edge (body limits), deploy-time validation of the packed packages    |
 | Manual hosts | checklist in `test/TESTING.md`                                    | release, only when the MCP door, OAuth discovery or the proxy changed           | about 10 min of a maintainer                        | real hosts (Claude Code, ChatGPT, Claude.ai): `tools/list` caching, numeric `request_id`, Markdown rendering                |
 | Coverage     | `pnpm vitest run --coverage --project=functions --project=agents` | on demand, when tests move or are cut                                           | about 10 s                                          | proof that a test move or cut kept line and branch coverage of `packages/*/src`. Not a gate.                                |
@@ -155,7 +155,8 @@ The mutants job has no path filter. Tests start to pass for the wrong reason
 when the tests change (a dropped assertion, a changed fixture, an edited
 starter test), and those PRs do not touch `packages/*/src`. A path-filtered
 required check also shows as skipped, which complicates branch protection.
-The job runs beside integration and e2e, so CI wall time barely changes.
+It runs on `main` and on the Version packages PR only (since 2026-12-24): it had
+grown to 71 of the 112 machine minutes of each pull request.
 
 The fast lane already runs `mcp`, `functions` and `agents` (`test:prepared` in
 `package.json`). Only `test/TESTING.md` and `AGENTS.md` omit them from their

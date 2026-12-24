@@ -85,7 +85,9 @@ pnpm changeset         # describe a user-facing change for the next release
 ```
 
 `pnpm verify` is the local definition of done. CI also runs four slower jobs
-as parallel checks; run them locally when your change touches their area:
+as parallel checks; run them locally when your change touches their area. The
+mutants run only on `main` and on the Version packages PR, so when you change a
+security guard or its tests, run its rows yourself (`--only <id>`):
 
 ```bash
 pnpm test:integration  # real-backend auth, OAuth, MCP suites and the beta-to-1.0 upgrade
