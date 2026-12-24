@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(import.meta.dirname, '../..')
 const { nuxt, nitro } = JSON.parse(readFileSync(join(import.meta.dirname, 'nuxt5.json'), 'utf8'))
-if (!/^5\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/.test(nuxt)) {
+if (!/^5\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(nuxt)) {
   throw new Error(`test/packed/nuxt5.json: unexpected nuxt version ${JSON.stringify(nuxt)}`)
 }
 
