@@ -60,6 +60,7 @@ import {
   matchesAuthWhere,
   paginateAuthRows,
   toBetterAuthDocument,
+  validateAuthReadArgs,
   type AuthDocument,
   type AuthReadArgs,
   type AuthWhere,
@@ -848,6 +849,8 @@ export function defineAuthAdapterFunctions<Schema extends SchemaDefinition<any, 
               (clause.mode === undefined || clause.mode === 'sensitive'),
           )
         ) {
+          // The indexed reads below skip the check that every other read gets.
+          validateAuthReadArgs(metadata, readShape(args))
           const identifier = args.where.find(
             (clause) =>
               clause.field === 'identifier' &&

@@ -243,6 +243,32 @@ describe('verification rows', () => {
 
   // Catches: consuming the newest code of an address with more than 128 codes failing the
   // sign-in. Since 1.7.31 Better Auth names the row it consumes and leaves newer rows alone.
+  // Without the check, `undefined !== 'x'` matches every row and all codes of the address go.
+  it('refuses a delete with an unknown field instead of deleting every code', async () => {
+    const test = component()
+    const identifier = 'sign-in-otp-reader@example.test'
+    await test.run((ctx) =>
+      ctx.db.insert('verification', {
+        id: 'stored-code',
+        identifier,
+        value: '111111:0',
+        expiresAt: Date.now() + minute,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      }),
+    )
+    await expect(
+      test.mutation(api.adapter.deleteMany, {
+        model: 'verification',
+        where: [
+          { field: 'identifier', value: identifier },
+          { field: 'identifer', operator: 'ne', value: 'other' },
+        ],
+      }),
+    ).rejects.toThrow('AUTH_FIELD_UNKNOWN')
+    expect(await test.run((ctx) => ctx.db.query('verification').collect())).toHaveLength(1)
+  })
+
   it('deletes the older codes of an address, but not the consumed or a newer one', async () => {
     const test = component()
     await insertExpiredRows(test, 131)
