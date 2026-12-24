@@ -257,10 +257,6 @@ describe('verification rows', () => {
       }),
     ).toBe(128)
     const left = await test.run(async (ctx) => ctx.db.query('verification').take(1_000))
-    expect(left.map((row) => row.id)).toEqual([
-      'abandoned-0',
-      'abandoned-129',
-      'abandoned-130',
-    ])
+    expect(left.map((row) => row.id)).toEqual(['abandoned-0', 'abandoned-129', 'abandoned-130'])
   })
 })
