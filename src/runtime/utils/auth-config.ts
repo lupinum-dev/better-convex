@@ -77,7 +77,8 @@ function normalizeEnum<Value extends string>(
   return input as Value
 }
 
-function normalizeTrustedClientIpHeader(input: unknown): string {
+/** Return the lower-case header name, `''` when none is set, or throw. */
+export function normalizeTrustedClientIpHeader(input: unknown): string {
   if (input === undefined) return ''
   if (typeof input !== 'string') {
     throw new TypeError('auth.trustedClientIpHeader must be a valid HTTP header name')
