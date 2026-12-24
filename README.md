@@ -35,15 +35,15 @@ Better Convex is a set of composables and helpers, not a framework. It does not 
 
 ## When to use it
 
-Use `@lupinum/better-convex-nuxt` in a Nuxt 4.6+ application (Nuxt 5 is tested on an alpha version while it is a pre-release). Use `@lupinum/better-convex-vue` in a Vue application without Nuxt, for example a Vite single-page application. Use `@lupinum/better-convex-agents` to let MCP hosts and agents call your Convex functions.
+Use `@lupinum/better-convex-nuxt` in a Nuxt 4.6.4+ application (Nuxt 5 is tested on an alpha version while it is a pre-release). Use `@lupinum/better-convex-vue` in a Vue application without Nuxt, for example a Vite single-page application. Use `@lupinum/better-convex-agents` to let MCP hosts and agents call your Convex functions.
 
 Better Convex does not decide who may read or change data. Check the user, ownership, membership, and roles in every Convex function. Route middleware and hidden buttons do not protect data.
 
 ## Requirements
 
 - Node.js `^22.22.3 || ^24.15.0 || >=26.0.0` for the Nuxt package, `^22.19.0 || ^24.11.0 || >=26.0.0` for the Vue package, and `^22.19.0 || ^24.11.0` for the Functions and Agents packages
-- Nuxt `^4.6.0 || ^5.0.0-0`, tested on 4.6.4 and a Nuxt 5 alpha (pre-release until Nuxt 5 ships)
-- Convex `>=1.46.0 <2`
+- Nuxt `^4.6.4 || ^5.0.0-0`, tested on 4.6.4 and a Nuxt 5 alpha (pre-release until Nuxt 5 ships)
+- Convex `>=1.48.0 <2`
 - Vue `>=3.5 <4`
 - For authentication: `better-auth`, `@better-auth/core`, and `@better-auth/oauth-provider`, each at exactly `1.7.31`
 

@@ -57,7 +57,7 @@ If you already run a 1.0 release candidate, check only these:
       `auth.mcp.issuer()` and `auth.mcp.scopesSupported()`. Leave `resource`
       out of `auth.oauthOperator.createPublicClient`: the client is then bound
       to the MCP resource.
-- [ ] Update Nuxt to 4.6 or newer (`^4.6.0 || ^5.0.0-0`) and Node.js to
+- [ ] Update Nuxt to 4.6.4 or newer (`^4.6.4 || ^5.0.0-0`) and Node.js to
       `^22.22.3 || ^24.15.0 || >=26`. Nuxt 5 is tested on an alpha version
       while it is a pre-release.
 - [ ] Server routes: import `defineEventHandler`, `createError`, `readBody`,
