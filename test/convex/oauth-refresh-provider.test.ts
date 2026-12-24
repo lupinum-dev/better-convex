@@ -439,6 +439,40 @@ describe('official provider renewal through the canonical Convex adapter', () =>
     expect((await request(first.body.refresh_token)).status).toBe(400)
     expect(await test.query(component.adapter.count, { model: 'oauthConsent' })).toBe(0)
   })
+  it('clears an expired backlog while one connection renews, and still ends it on token reuse', async () => {
+    const { test, request } = await init()
+    const row = await test.query(component.adapter.findOne, {
+      model: 'oauthRefreshToken',
+      where: [{ field: 'id', value: 'refresh' }],
+    })
+    for (let index = 0; index < 70; index++)
+      await test.mutation(component.adapter.create, {
+        model: 'oauthRefreshToken',
+        data: {
+          ...row,
+          id: `expired-${index}`,
+          token: `synthetic-expired-hash-${index}`,
+          expiresAt: now + 1000,
+        },
+      })
+    vi.setSystemTime(now + 2000)
+    const counts: number[] = []
+    let token = originalToken
+    for (let renewal = 0; renewal < 3; renewal++) {
+      const renewed = await request(token)
+      expect(renewed, JSON.stringify(renewed)).toMatchObject({ status: 200 })
+      token = renewed.body.refresh_token
+      counts.push(await test.query(component.adapter.count, { model: 'oauthRefreshToken' }))
+    }
+    // 71 rows, one more and at most 32 fewer per renewal. The four that stay are
+    // the live token and the three used ones, which have not expired.
+    expect(counts).toEqual([40, 9, 4])
+
+    vi.setSystemTime(now + 20000)
+    expect((await request()).status).toBe(400)
+    expect((await request(token)).status).toBe(400)
+    expect(await test.query(component.adapter.count, { model: 'oauthConsent' })).toBe(0)
+  })
   it('handles concurrent refresh without creating two successors', async () => {
     const { test, request } = await init()
     const results = await Promise.all([request(), request()])

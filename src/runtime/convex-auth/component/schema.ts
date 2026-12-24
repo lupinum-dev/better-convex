@@ -178,6 +178,7 @@ export const tables = {
   })
     .index("id", ["id"])
     .index("clientId_userId", ["clientId","userId"])
+    .index("expiresAt", ["expiresAt"])
     .index("token", ["token"])
     .index("clientId", ["clientId"])
     .index("sessionId", ["sessionId"])
@@ -247,7 +248,7 @@ export const tables = {
 const schema = defineSchema(tables)
 // prettier-ignore
 Object.defineProperty(schema, '__betterConvexNuxtAuthSchemaFingerprint', {
-  value: "bcn-auth-schema-v2:c85532c67939aa35",
+  value: "bcn-auth-schema-v2:f52e7dbe543dd7f3",
 })
 
 export default schema

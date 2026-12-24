@@ -104,8 +104,9 @@ const explicitIndexes: Readonly<Record<string, readonly AuthIndexDeclaration[]>>
     { fields: ['clientId', 'userId', 'id'] },
     { fields: ['userId', 'createdAt'] },
   ],
-  // Refresh-family invalidation selects one (client, user) pair.
-  oauthRefreshToken: [{ fields: ['clientId', 'userId'] }],
+  // Refresh-family invalidation selects one (client, user) pair; each new row
+  // deletes a batch of expired ones.
+  oauthRefreshToken: [{ fields: ['clientId', 'userId'] }, { fields: ['expiresAt'] }],
   rateLimit: [{ fields: ['key'] }, { fields: ['lastRequest'] }],
   session: [{ fields: ['expiresAt'] }, { fields: ['userId', 'expiresAt'] }],
   teamMember: [{ fields: ['teamId', 'userId'], unique: true }],

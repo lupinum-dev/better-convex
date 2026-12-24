@@ -32,6 +32,7 @@ import {
 import { oauthLiveAccessArgs, readOAuthLiveGrant } from '../oauth-live-access'
 import {
   admitOAuthRefresh,
+  deleteExpiredOAuthRefreshRows,
   equalityRange,
   prepareOAuthRefreshCreate,
   revokeOAuthRefreshConsent,
@@ -391,6 +392,11 @@ export function defineAuthAdapterFunctions<Schema extends SchemaDefinition<any, 
   const hasOAuthGrantModels = oauthGrantModels.every((model) =>
     Object.hasOwn(metadata.models, model),
   )
+  // A local component generated before 1.4 has no such index and must keep
+  // renewing; it deletes nothing until the app regenerates its auth schema.
+  const canDeleteExpiredRefreshRows =
+    metadata.models.oauthRefreshToken?.indexes.some((index) => index.descriptor === 'expiresAt') ===
+    true
   const assertOwnedFieldsUntouched = (model: string, patch: Record<string, unknown>) => {
     if (generationAuthority) assertSessionGenerationUpdate(model, patch, generationAuthority)
   }
@@ -559,6 +565,7 @@ export function defineAuthAdapterFunctions<Schema extends SchemaDefinition<any, 
         )
         if (args.model === 'oauthRefreshToken') {
           row = await prepareOAuthRefreshCreate(ctx, row, args.oauthRefreshParentId)
+          if (canDeleteExpiredRefreshRows) await deleteExpiredOAuthRefreshRows(ctx)
         } else if (args.oauthRefreshParentId !== undefined)
           throw new Error('AUTH_OAUTH_REFRESH_INVALID')
         await relationships.assertTargets(ctx, args.model, row)
