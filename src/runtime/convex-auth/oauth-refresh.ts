@@ -151,22 +151,24 @@ export async function prepareOAuthRefreshCreate(
 const EXPIRED_REFRESH_BATCH = 32
 
 /**
- * Nothing else removes old refresh rows, so each new row deletes up to 32 expired
- * ones of any user, oldest expiry first: a backlog shrinks while connections renew.
- * Only expired rows: a used row must stay until then, because its return is the
- * sign of theft that ends the connection. The provider refuses an expired token
- * before it looks for reuse, so its row protects nothing.
+ * Deletes up to 32 refresh rows that had expired at `now`, of any user, oldest
+ * expiry first. Only expired rows: a used row must stay until then, because its
+ * return is the sign of theft that ends the connection. The provider refuses an
+ * expired token before it looks for reuse, and a successor never outlives its
+ * parent, so once a used row expires there is no connection left to protect.
  * Reads and deletes at most 32 `oauthRefreshToken` rows; runs no delete triggers.
  */
 export async function deleteExpiredOAuthRefreshRows(
   ctx: GenericMutationCtx<GenericDataModel>,
-): Promise<void> {
+  now: number,
+): Promise<number> {
   const expired = await ctx.db
     .query('oauthRefreshToken')
     // Without the lower bound the range would include rows without an expiry.
-    .withIndex('expiresAt', (q) => q.gt('expiresAt', null).lte('expiresAt', Date.now()))
+    .withIndex('expiresAt', (q) => q.gt('expiresAt', null).lte('expiresAt', now))
     .take(EXPIRED_REFRESH_BATCH)
   for (const row of expired) await ctx.db.delete(row._id as GenericId<'oauthRefreshToken'>)
+  return expired.length
 }
 
 /** A provider family-reuse/revoke decision also revokes consent, denying outstanding JWTs. */

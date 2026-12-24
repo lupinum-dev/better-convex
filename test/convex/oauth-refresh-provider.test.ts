@@ -462,6 +462,9 @@ describe('official provider renewal through the canonical Convex adapter', () =>
       const renewed = await request(token)
       expect(renewed, JSON.stringify(renewed)).toMatchObject({ status: 200 })
       token = renewed.body.refresh_token
+      // The cleanup is a scheduled mutation of its own; only Date is faked here.
+      await new Promise((ready) => setTimeout(ready, 0))
+      await test.finishInProgressScheduledFunctions()
       counts.push(await test.query(component.adapter.count, { model: 'oauthRefreshToken' }))
     }
     // 71 rows, one more and at most 32 fewer per renewal. The four that stay are
