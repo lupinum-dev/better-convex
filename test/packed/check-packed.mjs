@@ -114,7 +114,7 @@ function checkOptionalAuthCli(tarball) {
       [['--version'], manifest.version],
       [['auth', 'init', '--help'], 'Usage: better-convex-nuxt auth init'],
       [['dev', '--help'], 'Run `convex dev` and `nuxt dev` together'],
-      [['convex', '--help'], 'Run the pinned Convex CLI'],
+      [['convex', '--help'], 'Run the Convex CLI of this project'],
     ]) {
       const result = spawnSync(process.execPath, [cli, ...args], {
         cwd: consumer,
