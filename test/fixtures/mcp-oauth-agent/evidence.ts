@@ -11,6 +11,7 @@ import { auth } from './auth'
 const INSPECTOR_CALLBACK = 'http://localhost:6274/oauth/callback'
 const MCP_REMOTE_CALLBACK = 'http://127.0.0.1:3334/oauth/callback'
 const CONFIDENTIAL_CALLBACK = 'https://client.example.test/oauth/callback'
+const CONFIDENTIAL_OTHER_CALLBACK = 'https://client.example.test/oauth/other-callback'
 const SCOPES: [string, ...string[]] = ['mcp:read', 'mcp:write']
 
 const TERMINAL_CLIENTS = {
@@ -142,7 +143,7 @@ export const provisionConfidential = internalMutation({
         enableEndSession: false,
         grantTypes: ['authorization_code'],
         name: 'Confidential OAuth code security fixture',
-        redirectUris: [CONFIDENTIAL_CALLBACK],
+        redirectUris: [CONFIDENTIAL_CALLBACK, CONFIDENTIAL_OTHER_CALLBACK],
         requirePKCE: true,
         responseTypes: ['code'],
         scopes: SCOPES,

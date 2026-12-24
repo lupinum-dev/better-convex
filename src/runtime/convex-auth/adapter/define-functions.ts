@@ -57,8 +57,10 @@ import {
   collectAuthRows,
   countAuthRows,
   findAuthRows,
+  matchesAuthWhere,
   paginateAuthRows,
   toBetterAuthDocument,
+  validateAuthReadArgs,
   type AuthDocument,
   type AuthReadArgs,
   type AuthWhere,
@@ -835,29 +837,49 @@ export function defineAuthAdapterFunctions<Schema extends SchemaDefinition<any, 
         // Verification rows are one-time codes and tokens. Their two bulk deletes
         // (Better Auth's expired sweep and consuming every code of one address)
         // must never fail a sign-in because many rows match: delete one bounded
-        // batch through an index and leave the rest to expireVerification.
-        const verificationSelector = args.model === 'verification' ? args.where[0] : undefined
+        // batch through an index. For an identifier the adapter repeats a full
+        // batch, so no older code stays usable; expireVerification takes the rest
+        // of the expired rows. Consuming names the identifier and leaves out the
+        // row it consumes and newer rows, which must not count as part of the batch.
         if (
-          verificationSelector &&
-          args.where.length === 1 &&
-          (verificationSelector.connector === undefined ||
-            verificationSelector.connector === 'AND') &&
-          (verificationSelector.mode === undefined || verificationSelector.mode === 'sensitive')
+          args.model === 'verification' &&
+          args.where.every(
+            (clause) =>
+              (clause.connector === undefined || clause.connector === 'AND') &&
+              (clause.mode === undefined || clause.mode === 'sensitive'),
+          )
         ) {
-          const { field, operator, value } = verificationSelector
+          // The indexed reads below skip the check that every other read gets.
+          validateAuthReadArgs(metadata, readShape(args))
+          const identifier = args.where.find(
+            (clause) =>
+              clause.field === 'identifier' &&
+              (clause.operator === undefined || clause.operator === 'eq'),
+          )?.value
+          const expired =
+            args.where.length === 1 &&
+            args.where[0]?.field === 'expiresAt' &&
+            args.where[0].operator === 'lt'
+              ? args.where[0].value
+              : undefined
+          const codes: AuthDocument[] = []
+          if (typeof identifier === 'string') {
+            const newestFirst = ctx.db
+              .query('verification')
+              .withIndex('identifier', (q) => q.eq('identifier', identifier))
+              .order('desc')
+            for await (const row of newestFirst) {
+              if (matchesAuthWhere(row, args.where)) codes.push(row)
+              if (codes.length === AUTH_BULK_OPERATION_LIMIT) break
+            }
+          }
           const rows =
-            field === 'expiresAt' && operator === 'lt' && typeof value === 'number'
-              ? await ctx.db
-                  .query('verification')
-                  .withIndex('expiresAt', (q) => q.lt('expiresAt', value))
-                  .take(AUTH_BULK_OPERATION_LIMIT)
-              : field === 'identifier' &&
-                  (operator === undefined || operator === 'eq') &&
-                  typeof value === 'string'
+            typeof identifier === 'string'
+              ? codes
+              : typeof expired === 'number'
                 ? await ctx.db
                     .query('verification')
-                    .withIndex('identifier', (q) => q.eq('identifier', value))
-                    .order('desc')
+                    .withIndex('expiresAt', (q) => q.lt('expiresAt', expired))
                     .take(AUTH_BULK_OPERATION_LIMIT)
                 : null
           if (rows) {

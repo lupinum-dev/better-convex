@@ -26,6 +26,7 @@ import {
 import type { AuthAdapterComponentApi, AuthComponentTriggers, AuthFunctions } from '../types'
 import { parseVersionedSecrets } from '../versioned-secrets'
 import { createAuthSchema } from './generate-schema'
+import { AUTH_BULK_OPERATION_LIMIT } from './relationships'
 
 interface AdapterOptions<DataModel extends GenericDataModel> {
   authFunctions?: AuthFunctions
@@ -212,6 +213,18 @@ function configuredTriggerModels<DataModel extends GenericDataModel>(
   )
 }
 
+/**
+ * Better Auth stores a code under an id derived from its identifier. When two requests race, it
+ * reads the code of the winner, but only for an error it knows as a unique violation. So the
+ * component's conflict gets the SQLSTATE code for one.
+ */
+function rethrowUniqueConflict(error: unknown): never {
+  if (error instanceof Error && error.message.includes('AUTH_UNIQUE_CONFLICT:')) {
+    throw Object.assign(error, { code: '23505' })
+  }
+  throw error
+}
+
 export function createConvexAuthAdapter<
   DataModel extends GenericDataModel,
   Api extends AuthAdapterComponentApi,
@@ -279,6 +292,32 @@ export function createConvexAuthAdapter<
         sortBy: { direction: 'asc' | 'desc'; field: string } | undefined,
       ) => (sortBy ? { ...sortBy, field: getFieldName({ model, field: sortBy.field }) } : undefined)
 
+      const deleteRows = async (model: string, where: CleanedWhere[]): Promise<number> => {
+        requireWritableAuthCtx(ctx)
+        const args = {
+          model,
+          ...(model === 'oauthRefreshToken'
+            ? { oauthRefreshGrantId: await presentedOAuthRefreshGrant() }
+            : {}),
+          where: toComponentWhere(where)!,
+          onDeleteHandle: await relationshipTriggerHandle('onDelete'),
+          onDeleteModels: triggerModels.onDelete,
+          onUpdateHandle: await relationshipTriggerHandle('onUpdate'),
+          onUpdateModels: triggerModels.onUpdate,
+        }
+        // The component deletes codes in bounded batches. An older code that stays could still
+        // sign in, so repeat until the last batch of this identifier is not full.
+        const everyCode =
+          model === 'verification' && where.some((clause) => clause.field === 'identifier')
+        let deleted = 0
+        let batch: number
+        do {
+          batch = await ctx.runMutation(component.adapter.deleteMany, args)
+          deleted += batch
+        } while (everyCode && batch === AUTH_BULK_OPERATION_LIMIT)
+        return deleted
+      }
+
       const adapter: CustomAdapter = {
         options: { isRunMutationCtx: isWritableAuthCtx(ctx) },
         createSchema: createAuthSchema,
@@ -290,14 +329,16 @@ export function createConvexAuthAdapter<
           model: string
         }): Promise<T> => {
           requireWritableAuthCtx(ctx)
-          const created = await ctx.runMutation(component.adapter.create, {
-            model,
-            data: await idTokens.protect(model, data),
-            ...(model === 'oauthRefreshToken'
-              ? { oauthRefreshParentId: await takeOAuthRefreshParent() }
-              : {}),
-            onCreateHandle: await triggerHandle(model, 'onCreate'),
-          })
+          const created = await ctx
+            .runMutation(component.adapter.create, {
+              model,
+              data: await idTokens.protect(model, data),
+              ...(model === 'oauthRefreshToken'
+                ? { oauthRefreshParentId: await takeOAuthRefreshParent() }
+                : {}),
+              onCreateHandle: await triggerHandle(model, 'onCreate'),
+            })
+            .catch(rethrowUniqueConflict)
           return idTokens.reveal(model, created as T)
         },
         findOne: async <T>({
@@ -388,6 +429,12 @@ export function createConvexAuthAdapter<
         },
         delete: async ({ model, where }) => {
           requireWritableAuthCtx(ctx)
+          // Better Auth deletes codes by identifier, which is not unique: an address can
+          // have several, and every one of them must stop working.
+          if (model === 'verification') {
+            await deleteRows(model, where)
+            return
+          }
           await ctx.runMutation(component.adapter.deleteOne, {
             model,
             where: toComponentWhere(where)!,
@@ -397,20 +444,7 @@ export function createConvexAuthAdapter<
             onUpdateModels: triggerModels.onUpdate,
           })
         },
-        deleteMany: async ({ model, where }) => {
-          requireWritableAuthCtx(ctx)
-          return ctx.runMutation(component.adapter.deleteMany, {
-            model,
-            ...(model === 'oauthRefreshToken'
-              ? { oauthRefreshGrantId: await presentedOAuthRefreshGrant() }
-              : {}),
-            where: toComponentWhere(where)!,
-            onDeleteHandle: await relationshipTriggerHandle('onDelete'),
-            onDeleteModels: triggerModels.onDelete,
-            onUpdateHandle: await relationshipTriggerHandle('onUpdate'),
-            onUpdateModels: triggerModels.onUpdate,
-          })
-        },
+        deleteMany: ({ model, where }) => deleteRows(model, where),
         consumeOne: async <T>({
           model,
           where,

@@ -77,7 +77,7 @@ function signInWithCodes() {
     if (mail?.type !== 'email-otp') throw new Error('Expected an email code')
     return mail.otp
   }
-  return { post, lastCode }
+  return { post, lastCode, test }
 }
 
 async function verificationRows(test: Component) {
@@ -134,6 +134,74 @@ describe('verification rows', () => {
     },
   )
 
+  // Catches: two requests for the same address racing on the row id that Better Auth
+  // derives from the identifier since 1.7.31, and the loser answering 500.
+  it('answers two concurrent code requests for one address, and one code signs in', async () => {
+    const { post, lastCode } = signInWithCodes()
+    const email = 'person@example.test'
+    const send = () => post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
+    expect(await Promise.all([send(), send()])).toEqual([200, 200])
+    expect(await post('/sign-in/email-otp', { email, otp: lastCode(email) })).toBe(200)
+  })
+
+  // Catches: Better Auth deleting the old code before it sends a new one (since 1.7.31),
+  // which failed while two codes from an earlier release were still in the table.
+  it('sends a new code while two codes from an earlier release are stored', async () => {
+    const { post, lastCode, test } = signInWithCodes()
+    const email = 'person@example.test'
+    const send = () => post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
+    expect(await send()).toBe(200)
+    await test.run(async (ctx) => {
+      const { page } = await ctx.runQuery(components.codes.adapter.findMany, {
+        model: 'verification',
+        paginationOpts: { cursor: null, numItems: 1 },
+      })
+      await ctx.runMutation(components.codes.adapter.create, {
+        model: 'verification',
+        data: { ...page[0], id: 'earlier-release' },
+      })
+    })
+    expect(await send()).toBe(200)
+    expect(await post('/sign-in/email-otp', { email, otp: lastCode(email) })).toBe(200)
+  })
+
+  // Catches: an older code that still signs in after the newest one was used, because the
+  // delete stops after one batch of 128. The copies hold the same code, so a second sign-in
+  // succeeds while one of them is left.
+  it.each([
+    { stored: 128, when: 'after the newest was used' },
+    { stored: 300, when: 'after the newest was used' },
+    { stored: 300, when: 'after a new one was sent' },
+  ])('refuses $stored older codes of an address $when', async ({ stored, when }) => {
+    const { post, lastCode, test } = signInWithCodes()
+    const email = 'person@example.test'
+    const send = () => post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
+    const signIn = (otp: string) => post('/sign-in/email-otp', { email, otp })
+    expect(await send()).toBe(200)
+    const firstCode = lastCode(email)
+    await test.run(async (ctx) => {
+      const { page } = await ctx.runQuery(components.codes.adapter.findMany, {
+        model: 'verification',
+        paginationOpts: { cursor: null, numItems: 1 },
+      })
+      const newest = page[0] as { createdAt: number }
+      // The component reads the newest row first by insertion, Better Auth by `createdAt`.
+      await ctx.runMutation(components.codes.adapter.deleteMany, {
+        model: 'verification',
+        where: [{ field: 'createdAt', value: newest.createdAt }],
+      })
+      for (let age = stored; age >= 0; age--) {
+        await ctx.runMutation(components.codes.adapter.create, {
+          model: 'verification',
+          data: { ...newest, id: `earlier-${age}`, createdAt: newest.createdAt - age },
+        })
+      }
+    })
+    if (when === 'after a new one was sent') expect(await send()).toBe(200)
+    expect(await signIn(lastCode(email))).toBe(200)
+    expect(await signIn(firstCode)).toBe(400)
+  })
+
   // Catches: a code row living forever, and rows from before this release
   // (which have no job of their own) never leaving the table.
   it('deletes a code at its expiry together with older expired rows, 128 per batch', async () => {
@@ -171,5 +239,50 @@ describe('verification rows', () => {
       await test.mutation(api.adapter.deleteMany, { model: 'verification', where: [clause] }),
     ).toBe(128)
     expect(await verificationRows(test)).toBe(1)
+  })
+
+  // Catches: consuming the newest code of an address with more than 128 codes failing the
+  // sign-in. Since 1.7.31 Better Auth names the row it consumes and leaves newer rows alone.
+  // Without the check, `undefined !== 'x'` matches every row and all codes of the address go.
+  it('refuses a delete with an unknown field instead of deleting every code', async () => {
+    const test = component()
+    const identifier = 'sign-in-otp-reader@example.test'
+    await test.run((ctx) =>
+      ctx.db.insert('verification', {
+        id: 'stored-code',
+        identifier,
+        value: '111111:0',
+        expiresAt: Date.now() + minute,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      }),
+    )
+    await expect(
+      test.mutation(api.adapter.deleteMany, {
+        model: 'verification',
+        where: [
+          { field: 'identifier', value: identifier },
+          { field: 'identifer', operator: 'ne', value: 'other' },
+        ],
+      }),
+    ).rejects.toThrow('AUTH_FIELD_UNKNOWN')
+    expect(await test.run((ctx) => ctx.db.query('verification').collect())).toHaveLength(1)
+  })
+
+  it('deletes the older codes of an address, but not the consumed or a newer one', async () => {
+    const test = component()
+    await insertExpiredRows(test, 131)
+    expect(
+      await test.mutation(api.adapter.deleteMany, {
+        model: 'verification',
+        where: [
+          { field: 'identifier', value: 'abandoned' },
+          { field: 'id', operator: 'ne', value: 'abandoned-129' },
+          { field: 'createdAt', operator: 'lte', value: 129 },
+        ],
+      }),
+    ).toBe(128)
+    const left = await test.run(async (ctx) => ctx.db.query('verification').take(1_000))
+    expect(left.map((row) => row.id)).toEqual(['abandoned-0', 'abandoned-129', 'abandoned-130'])
   })
 })

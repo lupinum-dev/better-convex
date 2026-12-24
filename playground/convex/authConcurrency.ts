@@ -163,6 +163,29 @@ const rotateSigningKeyReference = makeFunctionReference<
   }
 >('auth:rotateSigningKey')
 
+/** Two creates of one id from an action, where the auth handler runs: what a caller of the component sees. */
+export const createRaceRowsFromAction = internalAction({
+  args: { id: v.string() },
+  handler: async (ctx, args) => {
+    const create = (key: string) =>
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        model: 'verification',
+        data: {
+          id: args.id,
+          identifier: key,
+          value: 'synthetic',
+          expiresAt: Date.now() + 60_000,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+      })
+    const results = await Promise.allSettled([create('first'), create('second')])
+    return results.map((result) =>
+      result.status === 'fulfilled' ? 'created' : String((result.reason as Error).message),
+    )
+  },
+})
+
 /** Admin-only test wrapper; production invokes the internal action from deployment tooling. */
 export const rotateSigningKeyRace = internalAction({
   args: {},

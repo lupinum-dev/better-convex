@@ -53,14 +53,18 @@ describe('OAuth authorization codes on the MCP starter', () => {
       resource: clients.resource,
       ...overrides,
     })
-  const redeemConfidential = (grant: AuthorizationGrant, secret: string) =>
+  const redeemConfidential = (
+    grant: AuthorizationGrant,
+    secret: string,
+    redirectUri = CONFIDENTIAL_CALLBACK,
+  ) =>
     redeemCode(
       fixture.origin,
       {
         code: grant.code,
         code_verifier: grant.verifier,
         grant_type: 'authorization_code',
-        redirect_uri: CONFIDENTIAL_CALLBACK,
+        redirect_uri: redirectUri,
         resource: clients.resource,
       },
       `Basic ${Buffer.from(`${confidential.id}:${secret}`).toString('base64')}`,
@@ -143,7 +147,9 @@ describe('OAuth authorization codes on the MCP starter', () => {
     expectMinted(await redeem(redirectGrant), 'OAUTH_CODE_REDIRECT_GUARD_BURNED_CODE')
   })
 
-  it('burns the code on a wrong PKCE verifier or another client, and fresh flows still work', async () => {
+  // Since 1.7.31 Better Auth consumes the code only after the verifier and client checks pass,
+  // so a refusal mints nothing and leaves the code usable, once, for its own client.
+  it('mints nothing on a wrong PKCE verifier or another client, and the code stays single-use', async () => {
     const pkceGrant = await authorize()
     const before = await counts()
     const wrongVerifier = randomBytes(48).toString('base64url')
@@ -153,8 +159,9 @@ describe('OAuth authorization codes on the MCP starter', () => {
       'invalid_grant',
       'OAUTH_CODE_WRONG_PKCE_MINTED',
     )
-    expectRejected(await redeem(pkceGrant), 'invalid_grant', 'OAUTH_CODE_WRONG_PKCE_DID_NOT_BURN')
     expect(await counts(), 'OAUTH_CODE_WRONG_PKCE_PERSISTED_TOKEN').toEqual(before)
+    expectMinted(await redeem(pkceGrant), 'OAUTH_CODE_PKCE_CHECK_BURNED_CODE')
+    expectRejected(await redeem(pkceGrant), 'invalid_grant', 'OAUTH_CODE_PKCE_REPLAY_ACCEPTED')
     expectMinted(await redeem(await authorize()), 'OAUTH_CODE_FRESH_PKCE_FLOW_FAILED')
 
     const clientGrant = await authorize()
@@ -167,12 +174,9 @@ describe('OAuth authorization codes on the MCP starter', () => {
       'invalid_grant',
       'OAUTH_CODE_WRONG_CLIENT_MINTED',
     )
-    expectRejected(
-      await redeem(clientGrant),
-      'invalid_grant',
-      'OAUTH_CODE_WRONG_CLIENT_DID_NOT_BURN',
-    )
     expect(await counts(), 'OAUTH_CODE_WRONG_CLIENT_PERSISTED_TOKEN').toEqual(beforeClient)
+    expectMinted(await redeem(clientGrant), 'OAUTH_CODE_CLIENT_CHECK_BURNED_CODE')
+    expectRejected(await redeem(clientGrant), 'invalid_grant', 'OAUTH_CODE_CLIENT_REPLAY_ACCEPTED')
     expectMinted(await redeem(await authorize()), 'OAUTH_CODE_FRESH_FLOW_FAILED')
   })
 
@@ -197,6 +201,31 @@ describe('OAuth authorization codes on the MCP starter', () => {
       await redeemConfidential(grant, confidential.secret),
       'invalid_grant',
       'OAUTH_CODE_CONFIDENTIAL_REPLAY_ACCEPTED',
+    )
+  })
+
+  it('mints nothing at another registered callback, and the code stays single-use', async () => {
+    const grant = await authorize(confidential.id)
+    const before = await counts()
+    expectRejected(
+      await redeemConfidential(
+        grant,
+        confidential.secret,
+        'https://client.example.test/oauth/other-callback',
+      ),
+      'invalid_grant',
+      'OAUTH_CODE_OTHER_CALLBACK_MINTED',
+    )
+    expect(await counts(), 'OAUTH_CODE_OTHER_CALLBACK_PERSISTED_TOKEN').toEqual(before)
+    expectMinted(
+      await redeemConfidential(grant, confidential.secret),
+      'OAUTH_CODE_CALLBACK_CHECK_BURNED_CODE',
+      confidential.id,
+    )
+    expectRejected(
+      await redeemConfidential(grant, confidential.secret),
+      'invalid_grant',
+      'OAUTH_CODE_CALLBACK_REPLAY_ACCEPTED',
     )
   })
 
