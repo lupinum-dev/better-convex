@@ -3022,9 +3022,9 @@ export const mutants: Mutant[] = [
     guards: 'session',
     file: 'src/runtime/convex-auth/adapter/create-adapter.ts',
     // Better Auth deletes the user row through deleteMany since 1.7.31.
-    find: "              : {}),\n            where: toComponentWhere(where)!,\n            onDeleteHandle: await relationshipTriggerHandle('onDelete'),",
+    find: "            : {}),\n          where: toComponentWhere(where)!,\n          onDeleteHandle: await relationshipTriggerHandle('onDelete'),",
     replace:
-      '              : {}),\n            where: toComponentWhere(where)!,\n            onDeleteHandle: undefined,',
+      '            : {}),\n          where: toComponentWhere(where)!,\n          onDeleteHandle: undefined,',
     kills: [
       'test/convex/auth-delete-user.test.ts > account deletion with real Better Auth > deleteThroughHelper deletes the user and runs the onDelete trigger: mutation true',
       'test/convex/auth-delete-user.test.ts > account deletion with real Better Auth > deleteThroughHelperAction deletes the user and runs the onDelete trigger: action true',
