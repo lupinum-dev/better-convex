@@ -147,7 +147,7 @@
     "@better-auth/core": "1.7.16",
     "@better-auth/oauth-provider": "1.7.16",
     "@changesets/changelog-github": "1.0.1",
-    "@changesets/cli": "3.0.3",
+    "@changesets/cli": "3.2.0",
     "@edge-runtime/vm": "^5.0.0",
     "@lupinum/better-convex-agents": "workspace:*",
     "@lupinum/better-convex-functions": "workspace:*",
