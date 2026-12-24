@@ -83,7 +83,9 @@ describe('checked Convex CLI deployment authority', () => {
   ] as ReadonlyArray<Readonly<Record<string, string>>>)(
     'rejects missing, incomplete, conflicting, or hidden selectors: %#',
     (environment) => {
-      expect(() => assertConvexAuthoritySelection(environment)).toThrow(/Convex authority file/u)
+      expect(() => assertConvexAuthoritySelection(environment)).toThrow(
+        /in \.env\.local|^\.env\.local/u,
+      )
     },
   )
 
@@ -201,17 +203,36 @@ describe('checked Convex CLI deployment authority', () => {
       runConvexCommand(['run', 'fixture:read', '{}', ...[flag].flat()], {
         cwd: process.cwd(),
       }),
-    ).rejects.toThrow('Deployment overrides are not supported')
+      // Only the name of the option: its value can be a secret.
+    ).rejects.toThrow(`${[flag].flat()[0]!.split('=')[0]} is not supported: this command`)
   })
 
   it.each([
-    'CONVEX_DEPLOYMENT=dev:safe\nCONVEX_DEPLOY_KEY: prod:wrong|secret\n',
-    'CONVEX_DEPLOYMENT=dev:safe\nIGNORED=x\rCONVEX_DEPLOY_KEY=prod:wrong|secret\n',
-    'CONVEX_DEPLOYMENT=dev:expected\nCONVEX_DEPLOYMENT=prod:other\n',
-  ])('rejects authority bytes with a parser differential before spawn', async (source) => {
+    [
+      'CONVEX_DEPLOYMENT=dev:safe\nCONVEX_DEPLOY_KEY: prod:wrong|secret\n',
+      'write CONVEX_DEPLOY_KEY=value',
+    ],
+    [
+      'CONVEX_DEPLOYMENT=dev:safe\nIGNORED=x\rCONVEX_DEPLOY_KEY=prod:wrong|secret\n',
+      'old Mac line breaks',
+    ],
+    [
+      'CONVEX_DEPLOYMENT=dev:expected\nCONVEX_DEPLOYMENT=prod:other\n',
+      'sets CONVEX_DEPLOYMENT twice',
+    ],
+    ['SITE_URL=http://localhost:3000\n', 'Run `better-convex-nuxt dev` first'],
+  ])('refuses a file that two parsers read differently, and says why', async (source, message) => {
     await withProject({ '.env.local': source }, async (cwd) => {
       await expect(runConvexCommand(['run', 'fixture:read', '{}'], { cwd })).rejects.toThrow(
-        'Convex authority file is missing, invalid, or too large',
+        message,
+      )
+    })
+  })
+
+  it('names the missing file and the command that creates it', async () => {
+    await withProject({}, async (cwd) => {
+      await expect(runConvexCommand(['env', 'list'], { cwd })).rejects.toThrow(
+        /\.env\.local does not exist.*`better-convex-nuxt dev`/u,
       )
     })
   })
@@ -220,22 +241,18 @@ describe('checked Convex CLI deployment authority', () => {
     [
       'CONVEX_DEPLOYMENT=prod:fixture\n',
       ['dev', '--once'],
-      'Dev requires a dev, local, anonymous, or development-key authority',
+      'Dev needs a development, local, or anonymous deployment. .env.local names prod:fixture',
     ],
-    [
-      'CONVEX_DEPLOYMENT=prod:fixture\n',
-      ['deploy'],
-      'Deploy requires a deployment-scoped key or self-hosted authority',
-    ],
+    ['CONVEX_DEPLOYMENT=prod:fixture\n', ['deploy'], 'CONVEX_DEPLOYMENT is not enough'],
     [
       'CONVEX_DEPLOY_KEY=dev:fixture-deployment|fixture-key\n',
       ['deploy'],
-      'Deploy requires a production deployment key or self-hosted authority',
+      'must start with `prod:`',
     ],
     [
       'CONVEX_DEPLOY_KEY=prod:fixture-deployment|fixture-key\n',
       ['dev', '--once'],
-      'Dev requires a development deployment key or local authority',
+      'must start with `dev:`',
     ],
   ])(
     'enforces command-specific authority classes before spawning Convex: %s %j',
@@ -271,7 +288,7 @@ describe('checked Convex CLI deployment authority', () => {
           expectedAuthorityDigest: authority.digest,
           quiet: true,
         }),
-      ).rejects.toThrow('authority file changed')
+      ).rejects.toThrow('names another deployment')
 
       writeFileSync(join(cwd, '.env.local'), 'CONVEX_DEPLOY_KEY=prod:production|secret\n', {
         mode: 0o600,
@@ -282,7 +299,7 @@ describe('checked Convex CLI deployment authority', () => {
           developmentOnly: true,
           quiet: true,
         }),
-      ).rejects.toThrow('requires development, local, or anonymous authority')
+      ).rejects.toThrow('needs a development, local, or anonymous deployment')
     })
   })
 
@@ -334,7 +351,7 @@ describe('checked Convex CLI deployment authority', () => {
       try {
         await expect(runConvexCommand(args, { cwd, quiet: true })).resolves.toBe(0)
         await expect(runConvexCommand([...args, '--prod'], { cwd })).rejects.toThrow(
-          'Deployment overrides are not supported',
+          '--prod is not supported',
         )
       } finally {
         rmSync(cwd, { force: true, recursive: true })

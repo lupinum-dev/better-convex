@@ -102,7 +102,7 @@ describe('better-convex-nuxt dev', () => {
         mode: 0o600,
       })
       await expect(runDevCommand([], { cwd })).rejects.toThrow(
-        'This command requires development, local, or anonymous authority.',
+        'This command needs a development, local, or anonymous deployment',
       )
     } finally {
       rmSync(cwd, { force: true, recursive: true })

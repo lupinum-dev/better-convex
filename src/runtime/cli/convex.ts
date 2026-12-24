@@ -134,30 +134,46 @@ export function assertConvexAuthoritySelection(
       (name) => name.toUpperCase().startsWith('CONVEX_') && !ALLOWED_CONVEX_FILE_NAMES.has(name),
     )
   ) {
-    throw new Error('The Convex authority file contains an unsupported Convex setting.')
+    throw new Error(
+      `.env.local has a Convex setting that this command does not support. Supported: ${[...ALLOWED_CONVEX_FILE_NAMES].join(', ')}.`,
+    )
   }
   const tokens = TOKEN_SELECTORS.filter((name) => hasValue(environment, name))
   const hasDeployment = hasValue(environment, 'CONVEX_DEPLOYMENT')
   const selfHosted = SELF_HOSTED_SELECTORS.filter((name) => hasValue(environment, name))
 
-  if (tokens.length > 1 || selfHosted.length === 1) {
-    throw new Error('The Convex authority file contains conflicting or incomplete selectors.')
+  if (tokens.length > 1) {
+    throw new Error(`.env.local sets ${tokens.join(' and ')}. Keep one of them.`)
+  }
+  if (selfHosted.length === 1) {
+    throw new Error(`.env.local needs both ${SELF_HOSTED_SELECTORS.join(' and ')}.`)
   }
   if (tokens.length === 1 && !DEPLOYMENT_KEY.test(environment[tokens[0]!]!)) {
-    throw new Error('The Convex authority file must use a deployment-scoped key.')
+    throw new Error(
+      `${tokens[0]} in .env.local is not a deployment key. Use a key of one deployment: it starts with \`dev:\` or \`prod:\`. Project and preview keys do not work here.`,
+    )
   }
   if (
     hasDeployment &&
     !DEPLOYMENT_NAME.test(environment.CONVEX_DEPLOYMENT!) &&
     !isAnonymousDeployment(environment.CONVEX_DEPLOYMENT!)
   ) {
-    throw new Error('The Convex authority file contains an invalid deployment selector.')
+    throw new Error(
+      'CONVEX_DEPLOYMENT in .env.local is not a valid deployment name. Example: `dev:happy-otter-123`. To choose a deployment, run `better-convex-nuxt convex configure`.',
+    )
   }
 
   const selectorClasses =
     Number(tokens.length === 1) + Number(hasDeployment) + Number(selfHosted.length === 2)
-  if (selectorClasses !== 1) {
-    throw new Error('The Convex authority file must contain exactly one deployment selector.')
+  if (selectorClasses === 0) {
+    throw new Error(
+      '.env.local names no Convex deployment. Run `better-convex-nuxt dev` first: it starts a local one and writes it to .env.local.',
+    )
+  }
+  if (selectorClasses > 1) {
+    throw new Error(
+      '.env.local names more than one Convex deployment. Keep one: CONVEX_DEPLOYMENT, a deploy key, or the two CONVEX_SELF_HOSTED settings.',
+    )
   }
   if (tokens.length === 1) return 'deployment-key'
   return hasDeployment ? 'deployment-name' : 'self-hosted'
@@ -216,40 +232,52 @@ function assertFileBoundArguments(arguments_: readonly string[]): void {
         (name) => argument === name || argument.startsWith(`${name}=`),
       )
     ) {
-      throw new Error('Deployment overrides are not supported by this runner.')
+      throw new Error(
+        `${argument.split('=')[0]} is not supported: this command uses the deployment in .env.local.`,
+      )
     }
   }
 }
 
 async function readAuthorityFile(cwd: string): Promise<Record<string, string>> {
   const path = resolve(cwd, AUTHORITY_ENV_FILE)
+  const invalid = (reason: string) => new Error(`${path} cannot be used: ${reason}`)
+  let source: string
   try {
     const file = await stat(path)
-    if (!file.isFile() || file.size > MAX_ENV_FILE_BYTES) throw new Error('invalid')
-    const source = await readFile(path, 'utf8')
-    if (source.replaceAll('\r\n', '').includes('\r')) throw new Error('invalid')
-    const convexAssignments = new Set<string>()
-    for (const line of source.split(/\r?\n/u)) {
-      const assignment = /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*([=:])/u.exec(line)
-      const name = assignment?.[1]
-      const separator = assignment?.[2]
-      if (name?.toUpperCase().startsWith('CONVEX_')) {
-        if (name !== name.toUpperCase() || separator !== '=' || convexAssignments.has(name)) {
-          throw new Error('invalid')
-        }
-        convexAssignments.add(name)
-      }
+    if (!file.isFile()) throw invalid('it is not a file.')
+    if (file.size > MAX_ENV_FILE_BYTES) {
+      throw invalid(`it is larger than ${MAX_ENV_FILE_BYTES} bytes.`)
     }
-    const parsed = parseEnv(source)
-    const environment: Record<string, string> = {}
-    for (const [name, value] of Object.entries(parsed)) {
-      if (value === undefined) throw new Error('invalid')
-      environment[name] = value
-    }
-    return environment
-  } catch {
-    throw new Error('The Convex authority file is missing, invalid, or too large.')
+    source = await readFile(path, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    throw new Error(
+      `${path} does not exist. Run this command in the folder of the app. If the app has no deployment yet, run \`better-convex-nuxt dev\` first: it starts a local one and writes the file.`,
+    )
   }
+  if (source.replaceAll('\r\n', '').includes('\r')) {
+    throw invalid('it has old Mac line breaks (CR). Save it with LF or CRLF.')
+  }
+  const convexAssignments = new Set<string>()
+  for (const line of source.split(/\r?\n/u)) {
+    const assignment = /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*([=:])/u.exec(line)
+    const name = assignment?.[1]
+    const separator = assignment?.[2]
+    if (name?.toUpperCase().startsWith('CONVEX_')) {
+      if (name !== name.toUpperCase()) throw invalid(`write ${name} in capital letters.`)
+      if (separator !== '=') throw invalid(`write ${name}=value, not ${name}: value.`)
+      if (convexAssignments.has(name)) throw invalid(`it sets ${name} twice.`)
+      convexAssignments.add(name)
+    }
+  }
+  const parsed = parseEnv(source)
+  const environment: Record<string, string> = {}
+  for (const [name, value] of Object.entries(parsed)) {
+    if (value === undefined) throw invalid(`${name} has no value.`)
+    environment[name] = value
+  }
+  return environment
 }
 
 function snapshotAuthority(environment: Readonly<Record<string, string>>): ConvexAuthoritySnapshot {
@@ -282,7 +310,7 @@ export async function inspectConvexAuthority(
 
 function usage(): string {
   return [
-    'Run the pinned Convex CLI with one explicit deployment authority.',
+    'Run the Convex CLI of this project on the deployment in .env.local.',
     '',
     'Usage:',
     '  better-convex-nuxt convex configure',
@@ -290,8 +318,8 @@ function usage(): string {
     '  better-convex-nuxt convex <codegen|dashboard|data|deploy|dev|env|logs|run> [options]',
     '  better-convex-nuxt convex deployment select <selector>',
     '',
-    'File-bound commands use only .env.local. Configure, anonymous dev, and',
-    'deployment select clear inherited and dotenv authority before Convex runs.',
+    'Convex settings of the shell and of other .env files are ignored. Configure,',
+    'anonymous dev, and deployment select write the deployment to .env.local.',
   ].join('\n')
 }
 
@@ -330,7 +358,7 @@ export async function resolveConvexInvocation(
       !commandArguments[1] ||
       commandArguments[1].startsWith('-')
     ) {
-      throw new Error('Deployment select requires an explicit selector.')
+      throw new Error('Name the deployment: `better-convex-nuxt convex deployment select dev`.')
     }
     convexArguments = [command, ...commandArguments]
     environment = buildClearedConvexEnvironment(inherited)
@@ -350,35 +378,47 @@ export async function resolveConvexInvocation(
     const authorityKind = assertConvexAuthoritySelection(authorityFile)
     const authority = snapshotAuthority(authorityFile)
     if (options.developmentOnly && !authority.development) {
-      throw new Error('This command requires development, local, or anonymous authority.')
+      throw new Error(
+        `This command needs a development, local, or anonymous deployment. .env.local names ${authority.label}.`,
+      )
     }
     if (
       options.expectedAuthorityDigest !== undefined &&
       authority.digest !== options.expectedAuthorityDigest
     ) {
-      throw new Error('The Convex authority file changed after the operation was confirmed.')
+      throw new Error(
+        '.env.local names another deployment than the one you confirmed. Run the command again.',
+      )
     }
     const deploymentKey = TOKEN_SELECTORS.map((name) => authorityFile[name]).find(Boolean)
     if (command === 'deploy' && authorityKind === 'deployment-name') {
-      throw new Error('Deploy requires a deployment-scoped key or self-hosted authority.')
+      throw new Error(
+        'Deploy needs CONVEX_DEPLOY_KEY with a production key in .env.local, or a self-hosted deployment. CONVEX_DEPLOYMENT is not enough.',
+      )
     }
     if (command === 'deploy' && deploymentKey && !deploymentKey.startsWith('prod:')) {
-      throw new Error('Deploy requires a production deployment key or self-hosted authority.')
+      throw new Error(
+        'Deploy needs a production key: CONVEX_DEPLOY_KEY in .env.local must start with `prod:`.',
+      )
     }
     if (
       command === 'dev' &&
       authorityKind === 'deployment-name' &&
       !/^(?:anonymous:anonymous-|dev:|local:)/u.test(authorityFile.CONVEX_DEPLOYMENT!)
     ) {
-      throw new Error('Dev requires a dev, local, anonymous, or development-key authority.')
+      throw new Error(
+        `Dev needs a development, local, or anonymous deployment. .env.local names ${authority.label}.`,
+      )
     }
     if (command === 'dev' && deploymentKey && !deploymentKey.startsWith('dev:')) {
-      throw new Error('Dev requires a development deployment key or local authority.')
+      throw new Error('Dev needs a development key: the key in .env.local must start with `dev:`.')
     }
     environment = buildConvexCommandEnvironment(inherited, authorityFile)
     convexArguments = [command, ...commandArguments]
   } else {
-    throw new Error('Unsupported Convex command.')
+    throw new Error(
+      `Unsupported Convex command${command ? `: ${command}` : ''}. Run \`better-convex-nuxt convex --help\` for the list.`,
+    )
   }
 
   const convexCli = resolve(cwd, 'node_modules/convex/bin/main.js')

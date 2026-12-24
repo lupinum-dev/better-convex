@@ -131,7 +131,9 @@ function defaultDependencies(root: string): InitDependencies & { close(): void }
     authorityPromise ??= inspectConvexAuthority(root)
     const authority = await authorityPromise
     if (!authority.development) {
-      throw new Error('auth init refuses production or unclassified authority')
+      throw new Error(
+        `auth init works only on a development, local, or anonymous deployment. .env.local names ${authority.label}.`,
+      )
     }
     return authority
   }

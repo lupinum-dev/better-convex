@@ -1,12 +1,13 @@
 # Better Convex Nuxt Starters
 
-The public examples have two canonical paths:
+Start with one of these two:
 
-- `public`: the minimal Convex + Nuxt baseline without authentication.
-- `mcp-oauth-agent`: the complete Better Auth, OAuth, and MCP reference.
+- `tutorial`: a live todo list with sign-in by email code. It is the finished app
+  of the [quick start](https://better-convex.lupinum.com/docs/get-started/installation).
+- `mcp-oauth-agent`: the full example with Better Auth, OAuth, and MCP.
 
-`team` and `agency` remain maintained contract fixtures. They prove distinct
-authorization ownership models, but they are not additional onboarding paths.
+`team` and `agency` show two ways to model permissions. Read them when you need
+one of these models; they are not a first step.
 
 The shared identity rule across the repo is narrower and deliberate: **Better
 Auth owns human identity and sessions; Convex product data refers to people by
@@ -15,20 +16,12 @@ per starter. `team` uses the Better Auth Organization plugin; `agency` models
 its product-specific client/workspace delegation directly in Convex. None keeps
 a second copy of Better Auth user or session state.
 
-| Starter           | Authorization model              | Status                           |
+| Starter           | Permissions                      | Use it for                       |
 | ----------------- | -------------------------------- | -------------------------------- |
-| `public`          | none (no auth)                   | Stable baseline                  |
-| `mcp-oauth-agent` | delegated OAuth + MCP            | Canonical full reference         |
-| `team`            | Better Auth Organization         | Maintained authorization fixture |
-| `agency`          | app-owned client/workspace graph | Maintained authorization fixture |
-
-## `public`
-
-A public Nuxt + Convex todo app with no auth runtime.
-
-- **Owns:** its own product tables (todos) and the todo invariants.
-- **Does not own:** any auth, organization, member, or role state — the module's
-  auth features are disabled.
+| `tutorial`        | each todo belongs to one user    | The first app                    |
+| `mcp-oauth-agent` | delegated OAuth + MCP            | An app that AI hosts connect to  |
+| `team`            | Better Auth Organization         | Organizations with fixed roles   |
+| `agency`          | app-owned client/workspace graph | Access delegated between clients |
 
 ## `team`
 
