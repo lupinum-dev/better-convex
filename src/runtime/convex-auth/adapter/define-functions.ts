@@ -836,9 +836,10 @@ export function defineAuthAdapterFunctions<Schema extends SchemaDefinition<any, 
         // Verification rows are one-time codes and tokens. Their two bulk deletes
         // (Better Auth's expired sweep and consuming every code of one address)
         // must never fail a sign-in because many rows match: delete one bounded
-        // batch through an index and leave the rest to expireVerification.
-        // Consuming names the identifier and leaves out the row it consumes and
-        // newer rows, so the other clauses only filter the batch.
+        // batch through an index. For an identifier the adapter repeats a full
+        // batch, so no older code stays usable; expireVerification takes the rest
+        // of the expired rows. Consuming names the identifier and leaves out the
+        // row it consumes and newer rows, which must not count as part of the batch.
         if (
           args.model === 'verification' &&
           args.where.every(
@@ -858,15 +859,20 @@ export function defineAuthAdapterFunctions<Schema extends SchemaDefinition<any, 
             args.where[0].operator === 'lt'
               ? args.where[0].value
               : undefined
+          const codes: AuthDocument[] = []
+          if (typeof identifier === 'string') {
+            const newestFirst = ctx.db
+              .query('verification')
+              .withIndex('identifier', (q) => q.eq('identifier', identifier))
+              .order('desc')
+            for await (const row of newestFirst) {
+              if (matchesAuthWhere(row, args.where)) codes.push(row)
+              if (codes.length === AUTH_BULK_OPERATION_LIMIT) break
+            }
+          }
           const rows =
             typeof identifier === 'string'
-              ? (
-                  await ctx.db
-                    .query('verification')
-                    .withIndex('identifier', (q) => q.eq('identifier', identifier))
-                    .order('desc')
-                    .take(AUTH_BULK_OPERATION_LIMIT)
-                ).filter((row) => matchesAuthWhere(row, args.where))
+              ? codes
               : typeof expired === 'number'
                 ? await ctx.db
                     .query('verification')

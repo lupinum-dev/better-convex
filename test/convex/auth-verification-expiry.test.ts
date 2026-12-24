@@ -165,6 +165,43 @@ describe('verification rows', () => {
     expect(await post('/sign-in/email-otp', { email, otp: lastCode(email) })).toBe(200)
   })
 
+  // Catches: an older code that still signs in after the newest one was used, because the
+  // delete stops after one batch of 128. The copies hold the same code, so a second sign-in
+  // succeeds while one of them is left.
+  it.each([
+    { stored: 128, when: 'after the newest was used' },
+    { stored: 300, when: 'after the newest was used' },
+    { stored: 300, when: 'after a new one was sent' },
+  ])('refuses $stored older codes of an address $when', async ({ stored, when }) => {
+    const { post, lastCode, test } = signInWithCodes()
+    const email = 'person@example.test'
+    const send = () => post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
+    const signIn = (otp: string) => post('/sign-in/email-otp', { email, otp })
+    expect(await send()).toBe(200)
+    const firstCode = lastCode(email)
+    await test.run(async (ctx) => {
+      const { page } = await ctx.runQuery(components.codes.adapter.findMany, {
+        model: 'verification',
+        paginationOpts: { cursor: null, numItems: 1 },
+      })
+      const newest = page[0] as { createdAt: number }
+      // The component reads the newest row first by insertion, Better Auth by `createdAt`.
+      await ctx.runMutation(components.codes.adapter.deleteMany, {
+        model: 'verification',
+        where: [{ field: 'createdAt', value: newest.createdAt }],
+      })
+      for (let age = stored; age >= 0; age--) {
+        await ctx.runMutation(components.codes.adapter.create, {
+          model: 'verification',
+          data: { ...newest, id: `earlier-${age}`, createdAt: newest.createdAt - age },
+        })
+      }
+    })
+    if (when === 'after a new one was sent') expect(await send()).toBe(200)
+    expect(await signIn(lastCode(email))).toBe(200)
+    expect(await signIn(firstCode)).toBe(400)
+  })
+
   // Catches: a code row living forever, and rows from before this release
   // (which have no job of their own) never leaving the table.
   it('deletes a code at its expiry together with older expired rows, 128 per batch', async () => {
@@ -218,12 +255,10 @@ describe('verification rows', () => {
           { field: 'createdAt', operator: 'lte', value: 129 },
         ],
       }),
-    ).toBe(126)
+    ).toBe(128)
     const left = await test.run(async (ctx) => ctx.db.query('verification').take(1_000))
     expect(left.map((row) => row.id)).toEqual([
       'abandoned-0',
-      'abandoned-1',
-      'abandoned-2',
       'abandoned-129',
       'abandoned-130',
     ])
