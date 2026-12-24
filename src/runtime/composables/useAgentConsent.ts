@@ -142,7 +142,8 @@ function decisionTarget(value: unknown, callback: URL): string {
 /**
  * Keep the page out of caches and frames, and its signed query out of the
  * `Referer` header. An app's own content security policy stays: a browser
- * enforces every policy in the list.
+ * enforces every policy in the list. On Nuxt 5 a policy from route rules replaces
+ * this one, and `x-frame-options` keeps the page out of frames.
  */
 function protectPage(): void {
   useResponseHeader('cache-control').value = 'no-store'

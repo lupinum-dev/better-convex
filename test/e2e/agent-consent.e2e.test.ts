@@ -1,7 +1,10 @@
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 import { fetch, setup } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
+
+const { version } = createRequire(import.meta.url)('nuxt/package.json') as { version: string }
 
 describe('useAgentConsent during server rendering', async () => {
   await setup({
@@ -22,8 +25,13 @@ describe('useAgentConsent during server rendering', async () => {
   it('keeps the content security policy of the application', async () => {
     const response = await fetch('/own-policy')
 
+    // Nuxt 5 writes the headers of route rules last, so there the application's policy stands
+    // alone. Without `frame-ancestors` in it, `x-frame-options` still keeps the page out of frames.
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'self', frame-ancestors 'none'",
+      version.startsWith('5.')
+        ? "default-src 'self'"
+        : "default-src 'self', frame-ancestors 'none'",
     )
+    expect(response.headers.get('x-frame-options')).toBe('DENY')
   })
 })
