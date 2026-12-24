@@ -79,6 +79,19 @@ describe('useAgentConsent', () => {
     })
   })
 
+  // A sign-in page that another site frames can navigate to the consent page in
+  // the browser; that page never gets its own response headers.
+  it('refuses a page in a frame, where a click can be tricked', async () => {
+    vi.spyOn(window, 'top', 'get').mockReturnValue({} as Window)
+    const { status, request, approve } = await open(query())
+
+    expect(status.value).toBe('invalid')
+    expect(request.value).toBeNull()
+    await approve()
+    expect(prelogin).not.toHaveBeenCalled()
+    expect(consent).not.toHaveBeenCalled()
+  })
+
   // Requests that name something this page must never show or approve. They stop
   // in the browser, before any request to the server.
   it.each([

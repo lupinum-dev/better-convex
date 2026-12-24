@@ -4,6 +4,9 @@ import type { HttpRouter, PublicHttpAction } from 'convex/server'
  * Registers the five routes of the MCP door: `/mcp` and its OAuth discovery
  * document. `OPTIONS /mcp` is left out on purpose: it would let web pages on
  * other origins call the tools.
+ *
+ * It fits only the default `oauth.mcp.resource`. With another path, register the
+ * same five routes at that path yourself: hosts get a 404 from this one.
  */
 export function registerMcpRoutes(http: HttpRouter, mcp: PublicHttpAction): void {
   // GET and DELETE reach the handler's own 405 instead of a router 404.

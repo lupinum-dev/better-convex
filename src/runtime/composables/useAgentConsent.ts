@@ -45,7 +45,7 @@ interface VerifiedRequest {
 
 function single(parameters: URLSearchParams, name: string): string {
   const values = parameters.getAll(name)
-  if (values.length !== 1 || !values[0]) throw new Error('REQUEST_INVALID')
+  if (values.length !== 1 || !values[0]) throw new Error(`The query needs one "${name}".`)
   return values[0]
 }
 
@@ -72,8 +72,11 @@ async function verifyRequest(
   siteUrl: string | undefined,
   knownScopes: Readonly<Record<string, string>>,
 ): Promise<VerifiedRequest> {
+  // A page reached by client-side navigation has the headers of the first page,
+  // so a frame is refused here too: a click in it may not be the person's choice.
+  if (window.self !== window.top) throw new Error('The page is in a frame.')
   if (!siteUrl || !oauthQuery || oauthQuery.length > MAX_OAUTH_QUERY_LENGTH) {
-    throw new Error('REQUEST_INVALID')
+    throw new Error('The signed query is missing or too long.')
   }
   const parameters = new URLSearchParams(oauthQuery)
   const clientId = single(parameters, 'client_id')
@@ -82,14 +85,19 @@ async function verifyRequest(
   const callback = new URL(single(parameters, 'redirect_uri'))
   const scopes = scope.split(' ')
   const appScopes = scopes.filter((name) => name !== OFFLINE_ACCESS)
-  if (
-    resource !== `${siteUrl}/mcp` ||
-    !isWebUrl(callback) ||
-    new Set(scopes).size !== scopes.length ||
-    appScopes.length === 0 ||
-    appScopes.some((name) => !Object.hasOwn(knownScopes, name))
-  ) {
-    throw new Error('REQUEST_INVALID')
+  if (resource !== `${siteUrl}/mcp`) {
+    throw new Error(
+      `The request is for "${resource}", but useAgentConsent supports only "${siteUrl}/mcp". Remove "oauth.mcp.resource" from createBetterConvexAuth, or check "convex.siteUrl".`,
+    )
+  }
+  const unknown = appScopes.find((name) => !Object.hasOwn(knownScopes, name))
+  if (unknown !== undefined) {
+    throw new Error(
+      `The request asks for the scope "${unknown}", which is not in the "scopes" of useAgentConsent. Pass the same map as "oauth.mcp.scopes".`,
+    )
+  }
+  if (!isWebUrl(callback) || new Set(scopes).size !== scopes.length || appScopes.length === 0) {
+    throw new Error('The callback or the scope list is not valid.')
   }
 
   // The server checks the signature and expiry of the whole query here, so the
@@ -105,7 +113,7 @@ async function verifyRequest(
     clientName.length === 0 ||
     clientName.length > MAX_CLIENT_NAME_LENGTH
   ) {
-    throw new Error('REQUEST_INVALID')
+    throw new Error('The server returned no usable client name.')
   }
   return {
     callback,
@@ -154,6 +162,7 @@ function protectPage(): void {
  * The browser checks the signed query after mount; server rendering shows
  * `checking` and sets the page's protection headers. A prerendered or
  * client-only page does not get those headers, so set them in route rules.
+ * A page in a frame is always `invalid`.
  */
 export function useAgentConsent(options: UseAgentConsentOptions): UseAgentConsentReturn {
   if (import.meta.server) protectPage()
@@ -170,7 +179,10 @@ export function useAgentConsent(options: UseAgentConsentOptions): UseAgentConsen
     try {
       verified.value = await verifyRequest(oauthQuery, siteUrl, options.scopes)
       status.value = 'ready'
-    } catch {
+    } catch (reason) {
+      if (import.meta.dev) {
+        console.warn('[better-convex] useAgentConsent refused the request.', reason)
+      }
       error.value = 'REQUEST_INVALID'
       status.value = 'invalid'
     }
