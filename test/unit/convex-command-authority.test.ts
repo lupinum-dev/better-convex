@@ -646,14 +646,13 @@ BCN_AUTH_PROXY_IP_SECRET=${PROXY_SECRET}`,
     expect(noSecret.error).toContain('- BCN_AUTH_PROXY_IP_SECRET: missing')
   })
 
-  it('accepts Convex URLs from the public runtime config', async () => {
+  it.each([
+    `runtimeConfig: { public: { convex: { url: 'https://happy-otter-123.convex.cloud' } } }`,
+    `modules: [['@lupinum/better-convex-nuxt', { url: 'https://happy-otter-123.convex.cloud' }]]`,
+  ])('accepts a Convex URL that nuxt.config sets in another place: %s', async (config) => {
     const { error } = await deploy(
       { NUXT_PUBLIC_CONVEX_URL: undefined, NUXT_PUBLIC_CONVEX_SITE_URL: undefined },
-      {
-        'nuxt.config.ts': `export default defineNuxtConfig({
-          runtimeConfig: { public: { convex: { url: 'https://happy-otter-123.convex.cloud' } } },
-        })`,
-      },
+      { 'nuxt.config.ts': `export default defineNuxtConfig({ ${config} })` },
     )
     expect(error).toBe('')
   })

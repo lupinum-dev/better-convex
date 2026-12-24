@@ -72,7 +72,10 @@ export async function findProductionSettingProblems(
     // Like `nuxt build`: with NODE_ENV=production, and with .env added to process.env.
     process.env.NODE_ENV = 'production'
     const config = await loadNuxtConfig({ cwd, envName: 'production' })
-    options = (config as { convex?: ConvexNuxtOptions }).convex ?? {}
+    const inline = config.modules?.find(
+      (entry) => Array.isArray(entry) && entry[0] === '@lupinum/better-convex-nuxt',
+    ) as [string, ConvexNuxtOptions?] | undefined
+    options = { ...(config as { convex?: ConvexNuxtOptions }).convex, ...inline?.[1] }
     runtimeOptions = (config.runtimeConfig?.public?.convex ?? {}) as typeof runtimeOptions
   } catch (error) {
     report('nuxt.config', `it could not be loaded: ${message(error)}`)
