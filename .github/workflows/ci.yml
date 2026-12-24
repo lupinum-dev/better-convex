@@ -162,7 +162,7 @@ jobs:
   # The approval page rows run the starter on the pinned local backend in Chromium.
   # Too slow for every pull request (71 machine minutes), so an ordinary pull request into main
   # skips it. It runs on main, on the Version packages PR and on manual runs. `ci` accepts the
-  # skip only there, and release.yml publishes only a main commit whose `ci` is green (D-NEXT).
+  # skip only there, and release.yml publishes only a main commit whose `ci` is green (D81).
   mutants:
     if: github.base_ref != 'main' || github.head_ref == 'changeset-release/main'
     runs-on: ubuntu-24.04

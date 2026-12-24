@@ -99,7 +99,8 @@ assertion on a permission boundary is not allowed.
 ## Decisions in short
 
 1. Keep the current lanes. Add a committed mutation check (`pnpm test:mutants`)
-   that runs on every PR as one more parallel CI job, and add the three slices
+   that runs as one more parallel CI job (on `main` and the Version packages PR,
+   D81), and add the three slices
    plus the docs site as packed consumers in `test:starters`.
 2. Close the four surviving mutants now. Three guards of in-app agent steps and
    the `shown()` call in internal actions have no package test.
@@ -314,7 +315,7 @@ live-grant and expiry checks in `src/runtime/convex-auth/mcp-principal.ts`
 the door test and the `callTool` test); the six starter config mutants of B4
 (`projects: ['mcp']`). The two S11 equivalents go into `Equivalent`.
 
-**When:** every PR, as a parallel job in `ci.yml` whose result is in the
+**When:** on `main` and on the Version packages PR (D81), as a job in `ci.yml` whose result is in the
 `needs` of the final `ci` job. About 5–6 min serial. Parallel runs would bring
 it to about 1.5 min; do not build that until the serial time hurts.
 
