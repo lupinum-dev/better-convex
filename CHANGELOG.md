@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.3.0
+
+### Minor Changes
+
+- [#397](https://github.com/lupinum-dev/better-convex/pull/397) [`ca44c38`](https://github.com/lupinum-dev/better-convex/commit/ca44c386d02d6c9df283f8e3f0246a562c385dda) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the Better Auth peers to 1.7.31.
+  
+  Install `better-auth`, `@better-auth/core` and `@better-auth/oauth-provider` at exactly `1.7.31` together with this version.
+  `revoke-sessions` now also deletes the session cookie of the browser that calls it. A copy of the old cookie stays refused.
+  A refused PKCE verifier, client or redirect no longer uses up an authorization code. A code still works only once.
+  New signing keys are RSA 3072 instead of 2048 bits. Existing keys stay valid, and you do not need to rotate them.
+
+### Patch Changes
+
+- [#400](https://github.com/lupinum-dev/better-convex/pull/400) [`9746962`](https://github.com/lupinum-dev/better-convex/commit/97469620ff1525a9e0fa99c128fba40ac9fbc18a) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the errors of `better-convex-nuxt convex`, `dev` and `auth init` about `.env.local`: they name the file, the wrong setting and the next step. Before, a missing file, a duplicate setting and a wrong key gave the same message.
+
+- [#399](https://github.com/lupinum-dev/better-convex/pull/399) [`e8e614a`](https://github.com/lupinum-dev/better-convex/commit/e8e614af3ac0ce935ea4ff5c4cb72d06cd02ce77) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the tested Nuxt 5 version from a nightly build to the first alpha, 5.0.0-alpha.0.
+- Updated dependencies []:
+  - @lupinum/better-convex-vue@1.3.0
+
 ## 1.2.0
 
 ### Minor Changes
