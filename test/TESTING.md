@@ -161,9 +161,8 @@ them. `CONVEX_SITE_URL` is a Convex built-in; do not set it with `convex env set
 
 ## Nuxt 5 lane
 
-The `nuxt5` CI job runs the Nuxt checks on the Nuxt 5 nightly and the
-`@nuxt/cli-nightly` version pinned in `test/packed/nuxt5.json` (`nightly` and
-`cli`). Move those pins by hand, and only to versions that are at least 24 hours
+The `nuxt5` CI job runs the Nuxt checks on the Nuxt 5 alpha and the
+Nitro version pinned in `test/packed/nuxt5.json`. Move those pins by hand, and only to versions that are at least 24 hours
 old (the quarantine applies; Renovate does not track them).
 
 The lane rewrites `package.json`, `pnpm-workspace.yaml` and `pnpm-lock.yaml`
@@ -177,10 +176,10 @@ cd - && git worktree remove --force ../better-convex-nuxt5-lane
 ```
 
 - `check-starters.mjs --nuxt5` packs the packages on Nuxt 4, like a release.
-  Then it installs the packed lifecycle consumer and the tutorial starter on the
-  nightly, and type-checks and builds them.
+  Then it installs the packed lifecycle consumer and the tutorial starter on
+  the alpha, and type-checks and builds them.
 - `nuxt5-lane.mjs` changes the root `nuxt`, `@nuxt/kit` and `@nuxt/schema` to
-  the nightly aliases and adds overrides. It also allows the
+  the alpha, adds what Nuxt 5 leaves to the app, and adds overrides. It also allows the
   `@nuxt/schema` 5 peer that `@nuxt/cli` does not declare yet (only in the
   lane; the committed files keep strict peers). Then it installs and runs
   `typecheck:prepared`, type-checks the consumer-smoke fixture (the server
@@ -189,8 +188,7 @@ cd - && git worktree remove --force ../better-convex-nuxt5-lane
   (Nitro v2 code). At the end it runs `check-auth-disabled-build-graph.mjs`
   and the default `test:e2e` set.
 
-The packed apps install with the repository's pnpm 11: pnpm 10 cannot match the
-nightlies' aliased peers.
+The packed apps install with the repository's pnpm.
 
 ## Real-stack journeys
 
