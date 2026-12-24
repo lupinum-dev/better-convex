@@ -780,29 +780,46 @@ describe('pinned OAuth provider lifecycle and pre-provider barrier', () => {
     await expect(token.json()).resolves.toMatchObject({ error: 'invalid_grant' })
   })
 
-  it('lets the provider consume a code when the request uses another registered callback', async () => {
+  // Since 1.7.31 Better Auth checks the redirect, client and PKCE verifier before it consumes the code.
+  it('refuses a code at another registered callback without consuming it, and a used code stays refused', async () => {
     const db = database()
     const alternateRedirect = 'http://127.0.0.1:3334/other-registered'
     db.oauthClient![1]!.redirectUris.push(alternateRedirect)
+    const now = new Date()
+    const expiresAt = new Date(now.getTime() + 600_000)
+    db.user = [{ id: 'user-1', email: 'person@example.test', createdAt: now, updatedAt: now }]
+    db.session = [
+      { id: 'session-1', userId: 'user-1', token: 't', expiresAt, createdAt: now, updatedAt: now },
+    ]
     const code = 'code-bound-redirect-code'
     await seedPublicAuthorizationCode(db, code, codeVerifier)
     const auth = createAuth(db)
-    const response = await auth.handler(
-      tokenRequest(
-        authorizationCodeBody({
-          client_id: publicClientId,
-          code,
-          code_verifier: codeVerifier,
-          redirect_uri: alternateRedirect,
-        }),
-      ),
-    )
+    const redeem = (redirectUri: string) =>
+      auth.handler(
+        tokenRequest(
+          authorizationCodeBody({
+            client_id: publicClientId,
+            code,
+            code_verifier: codeVerifier,
+            redirect_uri: redirectUri,
+          }),
+        ),
+      )
+    const response = await redeem(alternateRedirect)
 
     expect(response.status).toBe(400)
     await expect(response.json()).resolves.toMatchObject({
       error: 'invalid_grant',
     })
+    expect(db.verification).toHaveLength(1)
+
+    // The checks pass, so the provider consumes the code. This fixture has no signing key; the
+    // token itself is covered in test/integration/oauth-code.integration.test.ts.
+    await redeem(publicRedirectUri)
     expect(db.verification).toHaveLength(0)
+    const replay = await redeem(publicRedirectUri)
+    expect(replay.status).toBe(400)
+    await expect(replay.json()).resolves.toMatchObject({ error: 'invalid_grant' })
   })
 
   it('forwards a safe authorize profile to the official signed login transaction', async () => {

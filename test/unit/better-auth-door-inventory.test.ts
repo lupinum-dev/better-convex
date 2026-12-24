@@ -20,9 +20,9 @@ const FIX_HINT =
   'Classify the new route in the door inventory (can it create a session, link/delete an account, change a password or email?), review the guards in oidc-plugin.ts and disabledPaths, then update the list in test/unit/better-auth-door-inventory.test.ts.'
 
 const REVIEWED_VERSIONS = {
-  'better-auth': '1.7.16',
-  '@better-auth/core': '1.7.16',
-  '@better-auth/oauth-provider': '1.7.16',
+  'better-auth': '1.7.31',
+  '@better-auth/core': '1.7.31',
+  '@better-auth/oauth-provider': '1.7.31',
 }
 
 // Reachable endpoints of an instance with every reviewed option on. twoFactor cannot be combined
@@ -135,11 +135,12 @@ const CALL_SITES: Record<string, Record<string, number>> = {
   'better-auth/api/routes/sign-in.mjs': { createSession: 1 },
   'better-auth/api/routes/sign-out.mjs': { deleteSession: 1 },
   'better-auth/api/routes/sign-up.mjs': { createSession: 1, linkAccount: 1 },
+  // Since 1.7.31 /delete-user and /delete-user/callback share deleteCurrentUser. The accounts are
+  // deleted inside `internalAdapter.deleteUser`, with the account hooks and the same `context.path`.
   'better-auth/api/routes/update-user.mjs': {
     createSession: 1,
-    deleteAccounts: 1,
-    deleteUser: 2,
-    deleteUserSessions: 3,
+    deleteUser: 1,
+    deleteUserSessions: 2,
     linkAccount: 1,
     updateAccount: 2,
   },
@@ -175,15 +176,11 @@ const CALL_SITES: Record<string, Record<string, number>> = {
   'better-auth/plugins/siwe/index.mjs': { createAccount: 2, createSession: 1 },
   'better-auth/plugins/test-utils/auth-helpers.mjs': { createSession: 5 },
   'better-auth/plugins/test-utils/db-helpers.mjs': { deleteUser: 1 },
-  'better-auth/plugins/two-factor/index.mjs': {
-    createSession: 3,
-    deleteSession: 4,
-  },
-  'better-auth/plugins/two-factor/otp/index.mjs': {
-    createSession: 1,
-    deleteSession: 1,
-  },
-  'better-auth/plugins/two-factor/totp/index.mjs': {
+  // The sign-in hook that drops the session until the second factor is checked.
+  'better-auth/plugins/two-factor/index.mjs': { deleteSession: 1 },
+  // Since 1.7.31 enable, disable, verify-otp and verify-totp replace the session here
+  // (replaceSession); the routes are unchanged.
+  'better-auth/plugins/two-factor/session.mjs': {
     createSession: 1,
     deleteSession: 1,
   },

@@ -522,6 +522,9 @@ describe('canonical Better Auth session matrix', async () => {
       )
       expect(tokenResponseB.status()).toBe(200)
       const convexTokenB = ((await tokenResponseB.json()) as { token: string }).token
+      const cookiesB = await contextB.cookies('http://localhost:3050')
+      const oldCookieB = cookiesB.map(({ name, value }) => `${name}=${value}`).join('; ')
+      expect(oldCookieB).toContain('session_token=')
 
       const revokeAll = await contextB.request.post(
         'http://localhost:3050/api/auth/revoke-sessions',
@@ -532,10 +535,17 @@ describe('canonical Better Auth session matrix', async () => {
       )
       expect(revokeAll.status()).toBe(200)
       expect(await revokeAll.json()).toEqual({ status: true })
-      const rejectedExchangeB = await contextB.request.get(
+      // Since 1.7.31 revoke-sessions also deletes the session cookie, so this browser is signed out.
+      const signedOutExchangeB = await contextB.request.get(
         'http://localhost:3050/api/auth/convex/token',
       )
-      expect(rejectedExchangeB.status()).toBe(401)
+      expect(signedOutExchangeB.status()).toBe(200)
+      expect(await signedOutExchangeB.json()).toEqual({ token: null })
+      // A copy of the old cookie must stay refused.
+      const replayedCookieB = await fetch('http://localhost:3050/api/auth/convex/token', {
+        headers: { cookie: oldCookieB, [testClientIpHeader]: '192.0.2.250' },
+      })
+      expect(replayedCookieB.status).toBe(401)
 
       const replayClientB = new ConvexHttpClient(convexUrl)
       replayClientB.setAuth(convexTokenB)
