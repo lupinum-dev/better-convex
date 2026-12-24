@@ -23,6 +23,10 @@ describe('module auto-import surface', () => {
       from: './runtime/composables/useConvexAuthReturnTo',
     })
     expect(authAutoImports).toContainEqual({
+      name: 'useAgentConsent',
+      from: './runtime/composables/useAgentConsent',
+    })
+    expect(authAutoImports).toContainEqual({
       name: 'normalizeLocalRedirectPath',
       from: './runtime/utils/auth-route-protection',
     })
