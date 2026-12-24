@@ -546,6 +546,11 @@ describe('deploy in a production build without .env.local', () => {
 
     const fileOnly = await deploy({ CONVEX_DEPLOY_KEY: undefined }, files)
     expect(fileOnly.started?.env.CONVEX_DEPLOY_KEY).toBe('prod:file-otter-789|file-secret')
+
+    // A build that writes its own key into .env.local: the file wins, as without the key.
+    const same = await deploy({ CONVEX_DEPLOY_KEY: 'prod:file-otter-789|deploy-key-secret' }, files)
+    expect(same.error).toBe('')
+    expect(same.started?.env.CONVEX_DEPLOY_KEY).toBe('prod:file-otter-789|file-secret')
   })
 
   it('does not use the key when .env.local exists without a deployment', async () => {
@@ -618,6 +623,65 @@ describe('deploy in a production build without .env.local', () => {
     expect(status).toBe(0)
   })
 
+  it('reads nuxt.config like `nuxt build`: with .env and NODE_ENV=production', async () => {
+    const files = {
+      'nuxt.config.ts': `export default defineNuxtConfig({
+        convex: {
+          auth: {
+            origin: process.env.NODE_ENV === 'production' ? 'https://app.example.com' : 'http://localhost:3000',
+            trustedClientIpHeader: 'x-real-ip',
+          },
+        },
+      })`,
+      '.env': `NUXT_PUBLIC_CONVEX_URL=https://happy-otter-123.convex.cloud
+CONVEX_DEPLOY_KEY=prod:other-otter-456|other-secret
+BCN_AUTH_PROXY_IP_SECRET=${PROXY_SECRET}`,
+    }
+    const { error, started } = await deploy({ NUXT_PUBLIC_CONVEX_URL: undefined }, files)
+    expect(error).toBe('')
+    expect(started?.env.CONVEX_DEPLOY_KEY).toBe(KEY)
+
+    // The deployed server does not read .env.
+    const noSecret = await deploy({ BCN_AUTH_PROXY_IP_SECRET: undefined }, files)
+    expect(noSecret.error).toContain('- BCN_AUTH_PROXY_IP_SECRET: missing')
+  })
+
+  it('accepts Convex URLs from the public runtime config', async () => {
+    const { error } = await deploy(
+      { NUXT_PUBLIC_CONVEX_URL: undefined, NUXT_PUBLIC_CONVEX_SITE_URL: undefined },
+      {
+        'nuxt.config.ts': `export default defineNuxtConfig({
+          runtimeConfig: { public: { convex: { url: 'https://happy-otter-123.convex.cloud' } } },
+        })`,
+      },
+    )
+    expect(error).toBe('')
+  })
+
+  it.each(['production', 'preview'])(
+    'refuses --cmd, which a preview build would skip: %s',
+    async (environment) => {
+      const { error, started } = await deploy({ VERCEL_ENV: environment }, {}, [
+        'deploy',
+        '--cmd',
+        'nuxt build',
+      ])
+      expect(started).toBeUndefined()
+      expect(error).toContain('--cmd is not supported without .env.local')
+    },
+  )
+
+  it('tells a self-hosted project to use .env.local', async () => {
+    const { error, started } = await deploy({
+      CONVEX_DEPLOY_KEY: undefined,
+      CONVEX_SELF_HOSTED_URL: 'https://convex.example.com',
+      CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-secret',
+    })
+    expect(started).toBeUndefined()
+    expect(error).toContain('To deploy to a self-hosted backend, write CONVEX_SELF_HOSTED_URL')
+    expect(error).not.toContain('admin-secret')
+  })
+
   it('names the other settings when nuxt.config stops on its own check', async () => {
     const { error, started } = await deploy(
       { NUXT_PUBLIC_CONVEX_URL: undefined },
@@ -636,7 +700,9 @@ describe('deploy in a production build without .env.local', () => {
 
       expect(status).toBe(0)
       expect(started).toBeUndefined()
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('Convex is not deployed'))
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining(`VERCEL_ENV is ${environment ?? 'not set'}`),
+      )
     },
   )
 })

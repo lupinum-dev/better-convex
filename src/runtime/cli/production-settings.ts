@@ -50,7 +50,7 @@ function convexOriginProblem(
 /**
  * Everything the Nuxt application misses to run in production, one line per setting. The values
  * come from `nuxt.config`, because an application can write them there instead of in the
- * environment. A line never contains a secret.
+ * environment. No check here prints a secret; an error that `nuxt.config` throws is printed as it is.
  */
 export async function findProductionSettingProblems(
   cwd: string,
@@ -62,20 +62,36 @@ export async function findProductionSettingProblems(
     if (problem) problems.push(`${setting}: ${problem}`)
   }
 
+  // The deployed server reads this one itself, so a value in .env does not count.
+  const proxySecret = environment.BCN_AUTH_PROXY_IP_SECRET
   let options: ConvexNuxtOptions = {}
+  let runtimeOptions: Pick<ConvexNuxtOptions, 'url' | 'siteUrl'> = {}
+  const nodeEnvironment = process.env.NODE_ENV
   try {
     const { loadNuxtConfig } = await import('@nuxt/kit')
-    // No .env file: only the environment also exists where the deployed server runs.
-    const config = await loadNuxtConfig({ cwd, dotenv: false, envName: 'production' })
+    // Like `nuxt build`: with NODE_ENV=production, and with .env added to process.env.
+    process.env.NODE_ENV = 'production'
+    const config = await loadNuxtConfig({ cwd, envName: 'production' })
     options = (config as { convex?: ConvexNuxtOptions }).convex ?? {}
+    runtimeOptions = (config.runtimeConfig?.public?.convex ?? {}) as typeof runtimeOptions
   } catch (error) {
     report('nuxt.config', `it could not be loaded: ${message(error)}`)
+  } finally {
+    if (nodeEnvironment === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = nodeEnvironment
   }
 
   // The order in which the deployed application reads them.
-  const url = environment.NUXT_PUBLIC_CONVEX_URL || options.url || environment.CONVEX_URL
+  const url =
+    environment.NUXT_PUBLIC_CONVEX_URL ||
+    runtimeOptions.url ||
+    options.url ||
+    environment.CONVEX_URL
   const siteUrl =
-    environment.NUXT_PUBLIC_CONVEX_SITE_URL || options.siteUrl || environment.CONVEX_SITE_URL
+    environment.NUXT_PUBLIC_CONVEX_SITE_URL ||
+    runtimeOptions.siteUrl ||
+    options.siteUrl ||
+    environment.CONVEX_SITE_URL
   report(
     'NUXT_PUBLIC_CONVEX_URL',
     url ? convexOriginProblem(url, 'convex.url', deployment) : 'missing.',
@@ -109,11 +125,11 @@ export async function findProductionSettingProblems(
   } catch (error) {
     report('BCN_AUTH_TRUSTED_CLIENT_IP_HEADER', `${message(error)}.`)
   }
-  if (!environment.BCN_AUTH_PROXY_IP_SECRET) {
+  if (!proxySecret) {
     report('BCN_AUTH_PROXY_IP_SECRET', 'missing. Use the same value as in the Convex deployment.')
   } else {
     try {
-      requireProxyIpSecret(environment.BCN_AUTH_PROXY_IP_SECRET)
+      requireProxyIpSecret(proxySecret)
     } catch {
       report('BCN_AUTH_PROXY_IP_SECRET', 'it must contain 32 to 1024 bytes.')
     }
