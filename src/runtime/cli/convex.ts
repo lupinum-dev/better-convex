@@ -254,6 +254,7 @@ async function readAuthorityFile(cwd: string): Promise<Record<string, string>> {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     throw new Error(
       `${path} does not exist. Run this command in the folder of the app. If the app has no deployment yet, run \`better-convex-nuxt dev\` first: it starts a local one and writes the file.`,
+      { cause: error },
     )
   }
   if (source.replaceAll('\r\n', '').includes('\r')) {
