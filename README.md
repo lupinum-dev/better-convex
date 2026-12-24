@@ -31,7 +31,7 @@
 - Optional [Better Auth](https://www.better-auth.com) support keeps sessions in a Convex component and signs users in to Convex.
 - An optional MCP package lets AI hosts, such as ChatGPT and Claude, call your Convex functions as tools.
 
-Better Convex is a set of composables and helpers, not a framework. It does not require a registry or a fixed folder layout. The only generated code is Convex's own API and, when you use Better Auth, the auth component that `better-convex-nuxt auth init` writes to `convex/betterAuth/` with its generated schema.
+Better Convex is a set of composables and helpers, not a framework. It does not require a registry or a fixed folder layout. The only generated code is Convex's own API and, when you use Better Auth, the schema of a local auth component, which only plugins that add tables need.
 
 ## When to use it
 
@@ -211,7 +211,7 @@ pnpm add better-auth@1.7.31 @better-auth/core@1.7.31 @better-auth/oauth-provider
 pnpm exec better-convex-nuxt auth init --typed-client
 ```
 
-The command shows every file it will write and asks before it writes. It asks again before it sets development secrets or creates the first signing key. It writes the proxy secret to `.env.local` and sets the same value in Convex. `--typed-client` also writes `app/convex-auth.ts`, the file for Better Auth client plugins. The command does not configure production.
+The command asks whether people sign in with a password or with email codes (`--sign-in password` or `--sign-in email-codes` answers it). It shows every file it will write and asks before it writes. It asks again before it sets development secrets or creates the first signing key. It writes the proxy secret to `.env.local` and sets the same value in Convex. `--typed-client` also writes `app/convex-auth.ts`, the file for Better Auth client plugins. The command does not configure production.
 
 The browser talks to Better Auth through `/api/auth` on your own origin. Nuxt forwards these requests to Convex. `useConvexAuth()` returns the auth `status`, the `user`, and the Better Auth `client`. In Convex functions, `auth.requireUser(ctx)` returns the signed-in user or throws.
 
