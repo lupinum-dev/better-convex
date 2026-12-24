@@ -195,6 +195,10 @@ async function generate(options: CliOptions): Promise<number> {
     }
     if (stale.length > 0) {
       for (const target of stale) console.error(`stale: ${target}`)
+      const output = options.output ? ` --output ${options.output}` : ''
+      console.error(
+        `Run \`better-convex-nuxt auth schema --config ${options.config}${output}\`, then commit both files and deploy.`,
+      )
       return 1
     }
     console.log('Auth schema and metadata are current.')
