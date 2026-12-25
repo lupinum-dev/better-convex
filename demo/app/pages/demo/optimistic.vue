@@ -111,7 +111,7 @@ function isOptimistic(taskId: string) {
           </div>
         </template>
 
-        <form @submit.prevent="addStandard" class="flex gap-2 mb-4">
+        <form class="flex gap-2 mb-4" @submit.prevent="addStandard">
           <UInput v-model="standardInput" placeholder="Add task..." class="flex-1" />
           <UButton
             type="submit"
@@ -162,7 +162,7 @@ function isOptimistic(taskId: string) {
           </div>
         </template>
 
-        <form @submit.prevent="addOptimistic" class="flex gap-2 mb-4">
+        <form class="flex gap-2 mb-4" @submit.prevent="addOptimistic">
           <UInput v-model="optimisticInput" placeholder="Add task..." class="flex-1" />
           <UButton
             type="submit"

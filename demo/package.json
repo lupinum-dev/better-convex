@@ -14,7 +14,7 @@
     "@better-auth/oauth-provider": "1.7.32",
     "@iconify-json/lucide": "^1.2.95",
     "@iconify-json/simple-icons": "^1.2.71",
-    "@lupinum/better-convex-nuxt": "1.1.0",
+    "@lupinum/better-convex-nuxt": "1.5.0",
     "@nuxt/ui": "^4.5.0",
     "better-auth": "1.7.32",
     "convex": "1.52.0",

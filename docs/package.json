@@ -12,15 +12,14 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "@lupinum/ginko": "0.19.2",
-    "@lupinum/ginko-components": "0.19.2",
-    "@lupinum/ginko-content": "0.19.2",
-    "@lupinum/ginko-docs": "0.19.2",
-    "@lupinum/ginko-i18n": "0.19.2",
-    "nuxt": "4.6.4",
+    "@lupinum/ginko": "0.20.0",
+    "@lupinum/ginko-components": "0.20.0",
+    "@lupinum/ginko-content": "0.20.0",
+    "@lupinum/ginko-docs": "0.20.0",
+    "@lupinum/ginko-i18n": "0.20.0",
+    "nuxt": "4.7.1",
     "sharp": "0.35.6",
-    "vue": "3.5.44",
-    "vue-router": "5.4.0"
+    "vue": "3.5.48"
   },
   "devDependencies": {
     "@nuxt/eslint": "^1.17.0",

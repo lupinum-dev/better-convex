@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { api } from '@@/convex/_generated/api'
+import type { Id } from '@@/convex/_generated/dataModel'
 
 definePageMeta({
   middleware: 'auth',
@@ -29,6 +30,13 @@ const typeOptions = [
   { value: 'event', label: 'Event', icon: 'i-lucide-calendar' },
 ]
 
+function showError(cause: unknown, fallback: string) {
+  const message = (cause instanceof Error && cause.message) || fallback
+  error.value = message.includes('Permission denied')
+    ? { title: 'Permission Denied', description: message.replace('Permission denied: ', '') }
+    : { title: 'Error', description: message }
+}
+
 async function submitItem() {
   if (!content.value.trim()) return
   error.value = null
@@ -39,40 +47,18 @@ async function submitItem() {
       type: itemType.value,
     })
     content.value = ''
-  } catch (e: any) {
-    const message = e.message || 'Failed to create post'
-    if (message.includes('Permission denied')) {
-      error.value = {
-        title: 'Permission Denied',
-        description: message.replace('Permission denied: ', ''),
-      }
-    } else {
-      error.value = {
-        title: 'Error',
-        description: message,
-      }
-    }
+  } catch (e) {
+    showError(e, 'Failed to create post')
   }
 }
 
-async function handleDelete(itemId: string) {
+async function handleDelete(itemId: Id<'feedItems'>) {
   error.value = null
 
   try {
-    await deleteItem({ id: itemId as any })
-  } catch (e: any) {
-    const message = e.message || 'Failed to delete post'
-    if (message.includes('Permission denied')) {
-      error.value = {
-        title: 'Permission Denied',
-        description: message.replace('Permission denied: ', ''),
-      }
-    } else {
-      error.value = {
-        title: 'Error',
-        description: message,
-      }
-    }
+    await deleteItem({ id: itemId })
+  } catch (e) {
+    showError(e, 'Failed to delete post')
   }
 }
 
@@ -109,7 +95,7 @@ function canDelete(item: { authorId: string }) {
 
     <!-- Input Form -->
     <UCard v-if="can('feed.create')" class="mb-6">
-      <form @submit.prevent="submitItem" class="space-y-4">
+      <form class="space-y-4" @submit.prevent="submitItem">
         <div class="flex gap-3">
           <USelect v-model="itemType" :items="typeOptions" value-key="value" class="w-36" />
           <UInput v-model="content" placeholder="What's happening?" class="flex-1" />

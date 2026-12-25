@@ -116,13 +116,13 @@ function formatFileSize(bytes: number) {
       />
 
       <div
-        @dragover.prevent="isDragging = true"
-        @dragleave="isDragging = false"
-        @drop.prevent="handleDrop"
         :class="[
           'border-2 border-dashed rounded-xl p-8 text-center transition-all cursor-pointer',
           isDragging ? 'border-primary bg-primary/5' : 'border-default hover:border-primary/50',
         ]"
+        @dragover.prevent="isDragging = true"
+        @dragleave="isDragging = false"
+        @drop.prevent="handleDrop"
         @click="fileInputRef?.click()"
       >
         <div v-if="uploadStatus === 'pending'" @click.stop>
