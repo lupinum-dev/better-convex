@@ -11,7 +11,7 @@
   "devDependencies": {
     "@lupinum/better-convex-nuxt": "file:./better-convex-nuxt.tgz",
     "better-auth": "1.7.31",
-    "convex": "1.46.0",
+    "convex": "1.48.0",
     "nuxt": "4.6.4",
     "typescript": "5.9.3",
     "vue-tsc": "3.3.14"
