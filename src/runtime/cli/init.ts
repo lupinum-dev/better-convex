@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { appendFile, chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseEnv } from 'node:util'
 
@@ -8,15 +8,26 @@ import { normalizeAuthOrigin } from '../shared/auth-origin'
 import { inspectConvexAuthority, runConvexCommand } from './convex'
 import { rethrowAuthSchemaImportError } from './optional-auth'
 
+const SIGN_IN_METHODS = ['password', 'email-codes'] as const
+type SignInMethod = (typeof SIGN_IN_METHODS)[number]
+
 export interface InitDependencies {
+  /** Returns the raw answer; empty means the default. */
+  askSignInMethod(message: string): Promise<string>
   confirm(message: string): Promise<boolean>
   prompt(message: string, defaultValue: string): Promise<string>
   readDevelopmentAuthorityLabel(): Promise<string>
-  runConvex(args: readonly string[], input?: string): Promise<number>
+  /** `onError` gets what the Convex CLI wrote to stderr. */
+  runConvex(
+    args: readonly string[],
+    input?: string,
+    onError?: (output: string) => void,
+  ): Promise<number>
   readEnvironmentNames(): Promise<ReadonlySet<string>>
   generateSchema(args: readonly string[]): Promise<number>
   randomSecret(): string
   log(message: string): void
+  wait(milliseconds: number): Promise<void>
 }
 
 interface PlannedFile {
@@ -25,13 +36,8 @@ interface PlannedFile {
   exists: boolean
 }
 
-const templates = {
-  'convex/auth.config.ts': `import { getConvexAuthProvider } from '@lupinum/better-convex-nuxt/better-auth/server'
-import type { AuthConfig } from 'convex/server'
-
-export default { providers: [getConvexAuthProvider()] } satisfies AuthConfig
-`,
-  'convex/auth.ts': `import { createBetterConvexAuth } from '@lupinum/better-convex-nuxt/better-auth/server'
+const authTemplates: Record<SignInMethod, string> = {
+  password: `import { createBetterConvexAuth } from '@lupinum/better-convex-nuxt/better-auth/server'
 
 import { components } from './_generated/api'
 import type { DataModel } from './_generated/dataModel'
@@ -48,6 +54,34 @@ export const createAuth = auth.createAuth
 export const { ensureSigningKey, pruneSigningKeys, rotateSigningKey } = auth.jwksOperatorFunctions()
 export const { onCreate, onUpdate, onDelete } = auth.triggerFunctions()
 `,
+  // The file on the tutorial page and in starters/tutorial. It has no `email` hook on purpose: a
+  // deployment that is not local then refuses to start, while a hook that throws only logs.
+  'email-codes': `import { createBetterConvexAuth } from '@lupinum/better-convex-nuxt/better-auth/server'
+
+import { components } from './_generated/api'
+import type { DataModel } from './_generated/dataModel'
+
+export const auth = createBetterConvexAuth<DataModel>(components.betterAuth, {
+  // Sign-in with a code sent by email. While SITE_URL is http://localhost, the code appears in
+  // the \`pnpm dev\` output. Any other deployment refuses to start until you add the \`email\`
+  // hook that sends the mail:
+  // https://better-convex.lupinum.com/docs/build/authentication/transactional-email
+  emailOTP: {},
+  // Put the email address in the session token, so pages can show it.
+  defineSessionClaims: ({ user }) => ({ email: user.email }),
+})
+export const createAuth = auth.createAuth
+export const { ensureSigningKey, pruneSigningKeys, rotateSigningKey } = auth.jwksOperatorFunctions()
+export const { onCreate, onUpdate, onDelete } = auth.triggerFunctions()
+`,
+}
+
+const appTemplates = {
+  'convex/auth.config.ts': `import { getConvexAuthProvider } from '@lupinum/better-convex-nuxt/better-auth/server'
+import type { AuthConfig } from 'convex/server'
+
+export default { providers: [getConvexAuthProvider()] } satisfies AuthConfig
+`,
   'convex/http.ts': `import { httpRouter } from 'convex/server'
 
 import { auth } from './auth'
@@ -56,14 +90,22 @@ const http = httpRouter()
 auth.registerRoutes(http)
 export default http
 `,
-  'convex/convex.config.ts': `import { defineApp } from 'convex/server'
+} as const
 
-import betterAuth from './betterAuth/convex.config'
+const PACKAGED_COMPONENT = '@lupinum/better-convex-nuxt/better-auth/convex.config'
+const LOCAL_COMPONENT = './betterAuth/convex.config'
+
+const convexConfigTemplate = (componentSource: string) => `import { defineApp } from 'convex/server'
+
+import betterAuth from '${componentSource}'
 
 const app = defineApp()
 app.use(betterAuth, { name: 'betterAuth' })
 export default app
-`,
+`
+
+/** Only for plugins that add tables. Every other app uses the component from the package. */
+const localComponentTemplates = {
   'convex/betterAuth/adapter.ts': `import { defineAuthAdapterFunctions } from '@lupinum/better-convex-nuxt/better-auth/server'
 
 import schema from './schema'
@@ -106,15 +148,35 @@ export default {
 `,
 } as const
 
-// Nuxt 4 looks for the auth-client definition in `<srcDir>/convex-auth.ts`; `app/` is the default srcDir.
-const TYPED_CLIENT_PATH = 'app/convex-auth.ts'
 const PROXY_SECRET_NAME = 'BCN_AUTH_PROXY_IP_SECRET'
 const LOCAL_ENV_FILE = '.env.local'
+const UPLOAD_RETRIES = 10
+const UPLOAD_RETRY_MS = 2000
 
-const typedClientTemplate = `import { defineConvexAuthClient } from '@lupinum/better-convex-nuxt/better-auth/client'
+const clientTemplates: Record<SignInMethod, string> = {
+  password: `import { defineConvexAuthClient } from '@lupinum/better-convex-nuxt/better-auth/client'
 
 export default defineConvexAuthClient()
-`
+`,
+  'email-codes': `import { defineConvexAuthClient } from '@lupinum/better-convex-nuxt/better-auth/client'
+import { emailOTPClient } from 'better-auth/client/plugins'
+
+export default defineConvexAuthClient({
+  plugins: [emailOTPClient()],
+})
+`,
+}
+
+/**
+ * The module reads `convex-auth.ts` only in Nuxt's source folder. Ask Nuxt for it: in an app that
+ * keeps its pages in the root, a new `app/` folder would become the source folder and hide them.
+ * `nuxt dev` also reads `$development`, and init is for development only.
+ */
+async function typedClientPath(root: string): Promise<string> {
+  const { loadNuxtConfig } = await import('@nuxt/kit')
+  const { srcDir } = await loadNuxtConfig({ cwd: root, envName: 'development' })
+  return join(relative(root, srcDir), 'convex-auth.ts')
+}
 
 async function readOptional(path: string): Promise<string | undefined> {
   try {
@@ -139,7 +201,11 @@ function defaultDependencies(root: string): InitDependencies & { close(): void }
   }
   const runDevelopmentConvex = async (
     args: readonly string[],
-    options: { input?: string; onStdout?: (output: string) => void } = {},
+    options: {
+      input?: string
+      onStderr?: (output: string) => void
+      onStdout?: (output: string) => void
+    } = {},
   ) => {
     const authority = await developmentAuthority()
     return await runConvexCommand(args, {
@@ -162,6 +228,7 @@ function defaultDependencies(root: string): InitDependencies & { close(): void }
     return next.done ? '' : next.value
   }
   return {
+    askSignInMethod: question,
     async confirm(message) {
       const answer = (await question(`${message} [y/N] `)).trim().toLowerCase()
       return answer === 'y' || answer === 'yes'
@@ -173,7 +240,8 @@ function defaultDependencies(root: string): InitDependencies & { close(): void }
     async readDevelopmentAuthorityLabel() {
       return (await developmentAuthority()).label
     },
-    runConvex: async (args, input) => await runDevelopmentConvex(args, { input }),
+    runConvex: async (args, input, onError) =>
+      await runDevelopmentConvex(args, { input, onStderr: onError }),
     async readEnvironmentNames() {
       let output = ''
       const status = await runDevelopmentConvex(['env', 'list', '--names-only'], {
@@ -201,6 +269,7 @@ function defaultDependencies(root: string): InitDependencies & { close(): void }
     },
     randomSecret: () => randomBytes(32).toString('base64url'),
     log: console.log,
+    wait: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
     close: () => terminal?.close(),
   }
 }
@@ -208,18 +277,40 @@ function defaultDependencies(root: string): InitDependencies & { close(): void }
 interface InitArguments {
   help: boolean
   typedClient: boolean
+  localComponent: boolean
+  signIn?: SignInMethod
   /** Answer yes to every confirmation and use the default for every prompt. */
   yes: boolean
   siteUrl?: string
 }
 
+function parseSignInMethod(value: string | undefined): SignInMethod {
+  const method = SIGN_IN_METHODS.find((name) => name === value?.trim().toLowerCase())
+  if (!method) {
+    throw new Error(
+      `Unknown sign-in method: ${value || '(none)'}. Use password or email-codes. Nothing was written.`,
+    )
+  }
+  return method
+}
+
 function parseArguments(args: readonly string[]): InitArguments {
-  const parsed: InitArguments = { help: false, typedClient: false, yes: false }
+  const parsed: InitArguments = {
+    help: false,
+    localComponent: false,
+    typedClient: false,
+    yes: false,
+  }
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index]!
     if (argument === '--help' || argument === '-h') parsed.help = true
     else if (argument === '--typed-client') parsed.typedClient = true
-    else if (argument === '--yes' || argument === '-y') parsed.yes = true
+    else if (argument === '--local-component') parsed.localComponent = true
+    else if (argument === '--sign-in' || argument.startsWith('--sign-in=')) {
+      parsed.signIn = parseSignInMethod(
+        argument === '--sign-in' ? args[(index += 1)] : argument.slice(10),
+      )
+    } else if (argument === '--yes' || argument === '-y') parsed.yes = true
     else if (argument === '--site-url' || argument.startsWith('--site-url=')) {
       const value = argument === '--site-url' ? args[(index += 1)] : argument.slice(11)
       if (!value) throw new Error('--site-url requires an origin')
@@ -231,36 +322,72 @@ function parseArguments(args: readonly string[]): InitArguments {
   return parsed
 }
 
+/** The method for a new `convex/auth.ts`. An existing file decides for itself, so nobody is asked. */
+async function resolveSignInMethod(
+  existingAuth: string | undefined,
+  parsed: InitArguments,
+  dependencies: InitDependencies,
+): Promise<SignInMethod> {
+  if (existingAuth !== undefined) {
+    if (parsed.signIn && existingAuth !== authTemplates[parsed.signIn]) {
+      dependencies.log('Ignoring --sign-in: convex/auth.ts exists and stays as it is.')
+    }
+    return existingAuth === authTemplates['email-codes'] ? 'email-codes' : 'password'
+  }
+  if (parsed.signIn) return parsed.signIn
+  const answer = await dependencies.askSignInMethod(
+    'How do people sign in: password or email-codes? [password] ',
+  )
+  return parseSignInMethod(answer.trim() || 'password')
+}
+
 async function inspectFiles(
   root: string,
-  typedClient: boolean,
-  log: (message: string) => void,
+  parsed: InitArguments,
+  localComponentExists: boolean,
+  dependencies: InitDependencies,
 ): Promise<PlannedFile[]> {
-  const entries: Record<string, string> = { ...templates }
-  if (typedClient) entries[TYPED_CLIENT_PATH] = typedClientTemplate
+  const existingAuth = await readOptional(join(root, 'convex/auth.ts'))
+  const signIn = await resolveSignInMethod(existingAuth, parsed, dependencies)
+  const local = localComponentExists || parsed.localComponent
+  const entries: Record<string, string> = {}
+  // Email codes need the client plugin. It comes before convex/auth.ts, so a run that stops
+  // halfway asks for it again.
+  const writesClient =
+    parsed.typedClient || (existingAuth === undefined && signIn === 'email-codes')
+  const clientPath = writesClient ? await typedClientPath(root) : undefined
+  if (clientPath) entries[clientPath] = clientTemplates[signIn]
+  Object.assign(entries, appTemplates, {
+    'convex/auth.ts': authTemplates[signIn],
+    'convex/convex.config.ts': convexConfigTemplate(local ? LOCAL_COMPONENT : PACKAGED_COMPONENT),
+  })
+  if (local) Object.assign(entries, localComponentTemplates)
   const planned: PlannedFile[] = []
   const conflicts: string[] = []
   let missing = 0
   for (const [relativePath, contents] of Object.entries(entries)) {
     const path = join(root, relativePath)
     const existing = await readOptional(path)
-    // The optional typed client may be added to an app whose auth files are already set up.
-    if (existing === undefined) missing += relativePath === TYPED_CLIENT_PATH ? 0 : 1
+    // The typed client, and a whole local component, may be added to an app that is set up.
+    const addable =
+      relativePath === clientPath ||
+      (!localComponentExists && relativePath in localComponentTemplates)
+    if (existing === undefined) missing += addable ? 0 : 1
     else if (existing !== contents) conflicts.push(relativePath)
     planned.push({ path, contents, exists: existing === contents })
   }
   if (conflicts.length === 0) return planned
   // Every auth file exists: an app that was set up before (a starter, or a rerun after editing
-  // convex/auth.ts). Keep its files, write only a missing typed client, and continue with the
+  // convex/auth.ts). Keep its files, write only the files it can add, and continue with the
   // schema check and the secrets.
   if (missing === 0) {
-    log(`Keeping the existing auth files: ${conflicts.join(', ')}.`)
+    dependencies.log(`Keeping the existing auth files: ${conflicts.join(', ')}.`)
     return planned.map((file) =>
-      conflicts.includes(file.path.slice(root.length + 1)) ? { ...file, exists: true } : file,
+      conflicts.includes(relative(root, file.path)) ? { ...file, exists: true } : file,
     )
   }
   throw new Error(
-    `initializer found conflicting files and wrote nothing: ${conflicts.join(', ')}. Move or merge them manually, then rerun.`,
+    `initializer found conflicting files and wrote nothing: ${conflicts.join(', ')}. Move your files away, run auth init again, then copy your code into the new files.`,
   )
 }
 
@@ -276,8 +403,7 @@ function showPlan(
   }
   log('Proposed files:')
   for (const file of missing) {
-    const relative = file.path.slice(root.length + 1)
-    log(`--- /dev/null\n+++ ${relative}\n${file.contents}`)
+    log(`--- /dev/null\n+++ ${relative(root, file.path)}\n${file.contents}`)
   }
 }
 
@@ -327,6 +453,38 @@ function resolveLocalProxySecret(root: string, dependencies: InitDependencies): 
   )
 }
 
+/**
+ * `convex dev` uploads the new files while this command goes on. Until it is done, the auth
+ * functions do not exist, and setting a variable can fail with a write conflict. A function that
+ * ran and failed is a real error: it is not tried again.
+ */
+async function runWhileUploading(
+  args: readonly string[],
+  input: string | undefined,
+  dependencies: InitDependencies,
+): Promise<number> {
+  let error = ''
+  const attempt = () =>
+    dependencies.runConvex(args, input, (output) => {
+      error = output
+    })
+  const mayStillUpload = () =>
+    !error.includes('Failed to run function') || error.includes('Could not find function')
+  let status = await attempt()
+  if (status !== 0 && mayStillUpload()) {
+    dependencies.log('Waiting for Convex to upload the auth files. Keep the dev server running.')
+    for (let retry = 0; status !== 0 && mayStillUpload() && retry < UPLOAD_RETRIES; retry += 1) {
+      await dependencies.wait(UPLOAD_RETRY_MS)
+      status = await attempt()
+    }
+  }
+  if (status !== 0 && error.trim()) {
+    // The input can be a secret, so it never reaches the terminal, whatever Convex prints.
+    dependencies.log(`Convex reports:\n${input ? error.replaceAll(input, '***') : error}`.trim())
+  }
+  return status
+}
+
 async function provisionDevelopment(root: string, dependencies: InitDependencies): Promise<void> {
   const environmentNames = new Set(await dependencies.readEnvironmentNames())
   const localSiteUrl = readLocalEnvironmentValue(
@@ -339,6 +497,8 @@ async function provisionDevelopment(root: string, dependencies: InitDependencies
     'Development site URL',
     localSiteUrlIsLiteral ? localSiteUrl : 'http://localhost:3000',
   )
+  // Stop at a wrong answer, such as "y", before it is stored in Convex and in .env.local.
+  normalizeAuthOrigin(siteUrl, 'SITE_URL')
   // nuxt.config reads SITE_URL for `convex.auth.origin`; Convex and Nuxt must agree.
   if (environmentNames.has('SITE_URL')) {
     // Convex keeps its value; init cannot read it back to compare.
@@ -362,7 +522,7 @@ async function provisionDevelopment(root: string, dependencies: InitDependencies
   const completed: string[] = []
   const set = async (name: string, value: string) => {
     if (environmentNames.has(name)) return
-    const status = await dependencies.runConvex(['env', 'set', name], value)
+    const status = await runWhileUploading(['env', 'set', name], value, dependencies)
     if (status !== 0) {
       throw new Error(
         `development provisioning stopped after: ${completed.join(', ') || 'no external steps'}. Failed to set ${name}; rerun auth init to continue.`,
@@ -386,10 +546,14 @@ async function provisionDevelopment(root: string, dependencies: InitDependencies
   } else {
     await set(PROXY_SECRET_NAME, await resolveLocalProxySecret(root, dependencies))
   }
-  const ensured = await dependencies.runConvex(['run', 'auth:ensureSigningKey', '{}'])
+  const ensured = await runWhileUploading(
+    ['run', 'auth:ensureSigningKey', '{}'],
+    undefined,
+    dependencies,
+  )
   if (ensured !== 0) {
     throw new Error(
-      `development provisioning stopped after: ${completed.join(', ')}. Signing-key provisioning failed; rerun auth init to continue.`,
+      `development provisioning stopped after: ${completed.join(', ') || 'no external steps'}. Signing-key provisioning failed; fix the error that Convex reports, wait until \`pnpm dev\` shows "Convex functions ready!", then rerun auth init to continue.`,
     )
   }
   completed.push('signing key')
@@ -404,9 +568,13 @@ export async function runInitCommand(
   if (parsed.help) {
     console.log(
       [
-        'Usage: better-convex-nuxt auth init [--typed-client] [--yes] [--site-url <origin>]',
+        'Usage: better-convex-nuxt auth init [--sign-in <method>] [--local-component] [--typed-client] [--yes] [--site-url <origin>]',
         '',
-        '  --typed-client       Also write app/convex-auth.ts.',
+        '  --sign-in <method>   password or email-codes, for a new convex/auth.ts. Default: password.',
+        '  --local-component    Write the auth component to convex/betterAuth. Only for plugins that',
+        '                       add tables: organizations, two-factor, guests.',
+        '  --typed-client       Also write convex-auth.ts in the Nuxt source folder, usually app/.',
+        '                       Email codes always write it.',
         '  --yes, -y            Accept every step without asking (for scripts and CI).',
         '  --site-url <origin>  Development site URL. Default: http://localhost:3000.',
       ].join('\n'),
@@ -416,7 +584,7 @@ export async function runInitCommand(
   const root = process.cwd()
   const defaults = defaultDependencies(root)
   const answers: Partial<InitDependencies> = {
-    ...(parsed.yes ? { confirm: async () => true } : {}),
+    ...(parsed.yes ? { askSignInMethod: async () => '', confirm: async () => true } : {}),
     ...(parsed.siteUrl || parsed.yes
       ? { prompt: async (_message, defaultValue) => parsed.siteUrl ?? defaultValue }
       : {}),
@@ -445,29 +613,51 @@ async function initialize(
       'initializer found an incomplete generated auth schema and wrote nothing. Remove the incomplete generated file, then rerun.',
     )
   }
-  const files = await inspectFiles(root, parsed.typedClient, dependencies.log)
+  const componentFiles = await Promise.all(
+    Object.keys(localComponentTemplates).map((path) => readOptional(join(root, path))),
+  )
+  const localComponentExists =
+    schema !== undefined || componentFiles.some((contents) => contents !== undefined)
+  if (localComponentExists) {
+    dependencies.log(
+      'Keeping the local auth component in convex/betterAuth. It needs no change. New apps use the component from the package; auth init does not move an existing app to it.',
+    )
+  } else if (parsed.localComponent) {
+    const config = await readOptional(join(root, 'convex/convex.config.ts'))
+    if (config?.includes(PACKAGED_COMPONENT)) {
+      throw new Error(
+        `convex/convex.config.ts mounts the auth component from the package. Import betterAuth from '${LOCAL_COMPONENT}' there instead, then rerun auth init --local-component. Nothing was written.`,
+      )
+    }
+  }
+  const files = await inspectFiles(root, parsed, localComponentExists, dependencies)
   showPlan(root, files, dependencies.log)
   if (files.some((file) => !file.exists)) {
-    if (!(await dependencies.confirm('Write these development files?'))) return 0
+    if (!(await dependencies.confirm('Write these development files?'))) {
+      dependencies.log('Stopped. No files were written. To run without questions, add --yes.')
+      return 0
+    }
     await writeMissing(files)
   }
-  if (schema === undefined) {
-    dependencies.log('Missing generated files: convex/betterAuth/schema.ts and schemaMetadata.ts')
-    if (!(await dependencies.confirm('Generate the reviewed auth schema files?'))) return 0
-  }
-  const schemaArguments = [
-    '--config',
-    join(root, 'convex/betterAuth/schemaOptions.ts'),
-    '--output',
-    join(root, 'convex/betterAuth'),
-  ]
-  const schemaStatus = await dependencies.generateSchema(
-    schema === undefined ? schemaArguments : [...schemaArguments, '--check'],
-  )
-  if (schemaStatus !== 0) {
-    throw new Error(
-      'Generated auth schema conflicts with the reviewed plugin profile. Run better-convex-nuxt auth schema and review the diff manually.',
+  if (localComponentExists || parsed.localComponent) {
+    if (schema === undefined) {
+      dependencies.log('Missing generated files: convex/betterAuth/schema.ts and schemaMetadata.ts')
+      if (!(await dependencies.confirm('Generate the reviewed auth schema files?'))) return 0
+    }
+    const schemaArguments = [
+      '--config',
+      join(root, 'convex/betterAuth/schemaOptions.ts'),
+      '--output',
+      join(root, 'convex/betterAuth'),
+    ]
+    const schemaStatus = await dependencies.generateSchema(
+      schema === undefined ? schemaArguments : [...schemaArguments, '--check'],
     )
+    if (schemaStatus !== 0) {
+      throw new Error(
+        'Generated auth schema conflicts with the reviewed plugin profile. Run better-convex-nuxt auth schema and review the diff manually.',
+      )
+    }
   }
   const authorityLabel = await dependencies.readDevelopmentAuthorityLabel()
   if (
@@ -475,6 +665,9 @@ async function initialize(
       `Provision development secrets and the first signing key in ${authorityLabel}?`,
     ))
   ) {
+    dependencies.log(
+      'Stopped. The secrets and the signing key are not set. Run auth init again to continue, or add --yes to run without questions.',
+    )
     return 0
   }
   await provisionDevelopment(root, dependencies)

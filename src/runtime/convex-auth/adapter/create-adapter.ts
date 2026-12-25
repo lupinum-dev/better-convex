@@ -15,6 +15,7 @@ import { symmetricDecrypt, symmetricEncrypt, type SecretConfig } from 'better-au
 import { createFunctionHandle, type FunctionArgs, type GenericDataModel } from 'convex/server'
 
 import { isWritableAuthCtx, requireWritableAuthCtx, type AuthCtx } from '../context'
+import { logTriggersNotConnected } from '../diagnostics'
 import {
   assertOAuthRefreshReady,
   matchesOAuthRefreshClient,
@@ -213,6 +214,23 @@ function configuredTriggerModels<DataModel extends GenericDataModel>(
   )
 }
 
+const TRIGGER_EVENTS = ['onCreate', 'onUpdate', 'onDelete'] as const
+const reportedTriggers = new WeakSet<object>()
+
+/** Say once per configuration which handlers have no function in `authFunctions` to run them. */
+function reportUnconnectedTriggers<DataModel extends GenericDataModel>({
+  authFunctions,
+  triggers,
+}: AdapterOptions<DataModel>): void {
+  if (!triggers || reportedTriggers.has(triggers)) return
+  reportedTriggers.add(triggers)
+  logTriggersNotConnected(
+    TRIGGER_EVENTS.filter((event) => !authFunctions?.[event]).flatMap((event) =>
+      configuredTriggerModels(triggers, event).map((model) => `${model}.${event}`),
+    ),
+  )
+}
+
 /**
  * Better Auth stores a code under an id derived from its identifier. When two requests race, it
  * reads the code of the winner, but only for an error it knows as a unique violation. So the
@@ -258,6 +276,16 @@ export function createConvexAuthAdapter<
         onDelete: configuredTriggerModels(adapterOptions.triggers, 'onDelete').map(getModelName),
         onUpdate: configuredTriggerModels(adapterOptions.triggers, 'onUpdate').map(getModelName),
       }
+      const createTriggerHandle = async (
+        event: 'onCreate' | 'onUpdate' | 'onDelete',
+        configured: boolean,
+      ): Promise<string | undefined> => {
+        if (!configured) return undefined
+        const reference = adapterOptions.authFunctions?.[event]
+        if (reference) return String(await createFunctionHandle(reference))
+        reportUnconnectedTriggers(adapterOptions)
+        return undefined
+      }
       const triggerHandle = (
         model: string,
         event: 'onCreate' | 'onUpdate' | 'onDelete',
@@ -265,11 +293,7 @@ export function createConvexAuthAdapter<
         const cacheKey = `${event}:${model}`
         const existing = handleCache.get(cacheKey)
         if (existing) return existing
-        const reference = adapterOptions.authFunctions?.[event]
-        const value =
-          reference && triggerModels[event].includes(model)
-            ? createFunctionHandle(reference).then(String)
-            : Promise.resolve(undefined)
+        const value = createTriggerHandle(event, triggerModels[event].includes(model))
         handleCache.set(cacheKey, value)
         return value
       }
@@ -277,11 +301,7 @@ export function createConvexAuthAdapter<
         const cacheKey = `relationship:${event}`
         const existing = handleCache.get(cacheKey)
         if (existing) return existing
-        const reference = adapterOptions.authFunctions?.[event]
-        const value =
-          reference && triggerModels[event].length > 0
-            ? createFunctionHandle(reference).then(String)
-            : Promise.resolve(undefined)
+        const value = createTriggerHandle(event, triggerModels[event].length > 0)
         handleCache.set(cacheKey, value)
         return value
       }

@@ -21,6 +21,7 @@ function createHarness(confirmations: boolean[] = [true, true, true]): Harness {
   const confirmationMessages: string[] = []
   const answers = [...confirmations]
   const dependencies: InitDependencies = {
+    askSignInMethod: async () => '',
     async confirm(message) {
       confirmationMessages.push(message)
       return answers.shift() ?? false
@@ -51,6 +52,7 @@ function createHarness(confirmations: boolean[] = [true, true, true]): Harness {
       return 0
     },
     randomSecret: () => 'SENTINEL_SECRET_DO_NOT_LOG',
+    wait: async () => {},
     log(message) {
       logs.push(message)
     },
@@ -72,6 +74,8 @@ describe.sequential('better-convex-nuxt auth init', () => {
     previousCwd = process.cwd()
     root = await mkdtemp(join(tmpdir(), 'better-convex-init-'))
     process.chdir(root)
+    await mkdir(join(root, 'app'))
+    await writeFile(join(root, 'app/app.vue'), '<template><NuxtPage /></template>\n')
   })
 
   afterEach(async () => {
@@ -86,7 +90,9 @@ describe.sequential('better-convex-nuxt auth init', () => {
   it('creates the reviewed files and provisions development without logging secrets', async () => {
     const harness = createHarness()
 
-    await expect(runInitCommand(['--typed-client'], harness.dependencies)).resolves.toBe(0)
+    await expect(
+      runInitCommand(['--typed-client', '--local-component'], harness.dependencies),
+    ).resolves.toBe(0)
 
     const generatedAuth = await read('convex/auth.ts')
     expect(generatedAuth).toContain('createBetterConvexAuth')
@@ -103,6 +109,111 @@ describe.sequential('better-convex-nuxt auth init', () => {
       'SENTINEL_SECRET_DO_NOT_LOG',
     )
     expect(harness.confirmations.at(-1)).toContain('dev:fixture')
+  })
+
+  it('mounts the component from the package and writes no local component', async () => {
+    const harness = createHarness([true, true])
+
+    await expect(runInitCommand([], harness.dependencies)).resolves.toBe(0)
+
+    expect(await read('convex/convex.config.ts')).toContain(
+      "import betterAuth from '@lupinum/better-convex-nuxt/better-auth/convex.config'",
+    )
+    await expect(stat(join(root, 'convex/betterAuth'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(harness.environment.get('BETTER_AUTH_SECRETS')).toBeTruthy()
+  })
+
+  // Catches generated files that differ from the starter CI type-checks and builds.
+  it.each([
+    ['the --sign-in option', ['--sign-in', 'email-codes'], ''],
+    ['the answer to the question', [], 'email-codes'],
+  ])('writes the email-code files of starters/tutorial from %s', async (_name, args, answer) => {
+    const harness = createHarness([true, true])
+    harness.dependencies.askSignInMethod = async () => answer
+
+    await expect(runInitCommand(args, harness.dependencies)).resolves.toBe(0)
+
+    const starter = join(previousCwd, 'starters/tutorial')
+    for (const file of ['convex/auth.ts', 'app/convex-auth.ts', 'convex/http.ts']) {
+      expect(await read(file), file).toBe(await readFile(join(starter, file), 'utf8'))
+    }
+  })
+
+  // Catches a new app/ folder that becomes Nuxt's source folder and hides the pages of the app.
+  it.each([
+    ['its pages in the root', '', 'convex-auth.ts'],
+    ['its own srcDir', "export default { srcDir: 'client' }\n", 'client/convex-auth.ts'],
+    [
+      'another srcDir in development',
+      "export default { $development: { srcDir: 'client' } }\n",
+      'client/convex-auth.ts',
+    ],
+  ])('writes the auth client where Nuxt reads it, for an app with %s', async (_, config, path) => {
+    await rm(join(root, 'app'), { recursive: true })
+    await mkdir(join(root, 'pages'))
+    if (config) await writeFile(join(root, 'nuxt.config.mjs'), config)
+
+    await expect(
+      runInitCommand(['--sign-in', 'email-codes'], createHarness([true, true]).dependencies),
+    ).resolves.toBe(0)
+
+    expect(await read(path)).toContain('emailOTPClient')
+    await expectMissing('app/convex-auth.ts')
+  })
+
+  it('writes nothing for an unknown sign-in method', async () => {
+    const harness = createHarness()
+    harness.dependencies.askSignInMethod = async () => 'y'
+
+    await expect(runInitCommand([], harness.dependencies)).rejects.toThrow('email-codes')
+    await expect(runInitCommand(['--sign-in', 'sms'], harness.dependencies)).rejects.toThrow('sms')
+
+    await expectMissing('convex/auth.ts')
+  })
+
+  // Catches a rerun that moves an app with stored users to another component.
+  it('leaves an app with a local component as it is and says so', async () => {
+    await runInitCommand(['--local-component'], createHarness().dependencies)
+    const configBefore = await read('convex/convex.config.ts')
+    const harness = createHarness()
+    harness.dependencies.askSignInMethod = async () => {
+      throw new Error('asked about an existing convex/auth.ts')
+    }
+
+    await expect(runInitCommand(['--sign-in', 'email-codes'], harness.dependencies)).resolves.toBe(
+      0,
+    )
+
+    expect(configBefore).toContain('./betterAuth/convex.config')
+    expect(await read('convex/convex.config.ts')).toBe(configBefore)
+    expect(await read('convex/auth.ts')).toContain('emailAndPassword')
+    await expectMissing('app/convex-auth.ts')
+    expect(harness.logs.join('\n')).toContain('Keeping the local auth component')
+    expect(harness.logs.join('\n')).toContain('Ignoring --sign-in')
+  })
+
+  it('adds a local component to an app that used the packaged one', async () => {
+    await runInitCommand([], createHarness().dependencies)
+    await writeFile(join(root, 'convex/auth.ts'), 'application-owned auth\n')
+    const packaged = await read('convex/convex.config.ts')
+
+    await expect(
+      runInitCommand(['--local-component'], createHarness().dependencies),
+    ).rejects.toThrow("Import betterAuth from './betterAuth/convex.config'")
+    await expectMissing('convex/betterAuth/adapter.ts')
+
+    await writeFile(
+      join(root, 'convex/convex.config.ts'),
+      packaged.replace(
+        '@lupinum/better-convex-nuxt/better-auth/convex.config',
+        './betterAuth/convex.config',
+      ),
+    )
+    await expect(runInitCommand(['--local-component'], createHarness().dependencies)).resolves.toBe(
+      0,
+    )
+    expect(await read('convex/betterAuth/schema.ts')).toBe('generated schema\n')
+    expect(await read('convex/auth.ts')).toBe('application-owned auth\n')
   })
 
   it('E04 provisions missing secrets and signing keys despite an old init marker', async () => {
@@ -219,7 +330,7 @@ describe.sequential('better-convex-nuxt auth init', () => {
   it('does not provision when schema generation is cancelled separately', async () => {
     const harness = createHarness([true, false])
 
-    await expect(runInitCommand([], harness.dependencies)).resolves.toBe(0)
+    await expect(runInitCommand(['--local-component'], harness.dependencies)).resolves.toBe(0)
 
     expect(await read('convex/auth.ts')).toContain('createBetterConvexAuth')
     await expectMissing('convex/betterAuth/schema.ts')
@@ -302,6 +413,33 @@ describe.sequential('better-convex-nuxt auth init', () => {
     expect(await read('app/convex-auth.ts')).toContain('defineConvexAuthClient')
   })
 
+  // Catches a path outside the project that is compared in another spelling: the write then failed.
+  it('keeps an edited typed client in a source folder outside the project', async () => {
+    const config = "export default { srcDir: '../shared' }\n"
+    const project = join(root, 'project')
+    await mkdir(join(project, 'convex'), { recursive: true })
+    await writeFile(join(project, 'nuxt.config.mjs'), config)
+    process.chdir(project)
+    await runInitCommand(['--typed-client'], createHarness().dependencies)
+    const client = join(root, 'shared/convex-auth.ts')
+    await writeFile(client, 'application-owned client\n')
+
+    await expect(runInitCommand(['--typed-client'], createHarness().dependencies)).resolves.toBe(0)
+
+    expect(await readFile(client, 'utf8')).toBe('application-owned client\n')
+  })
+
+  // Catches a "y" for a question that a rerun no longer asks, stored as the address of the site.
+  it('stores no answer that is not a site URL', async () => {
+    const harness = createHarness()
+    harness.dependencies.prompt = async () => 'y'
+
+    await expect(runInitCommand([], harness.dependencies)).rejects.toThrow('SITE_URL')
+
+    expect(harness.environment.has('SITE_URL')).toBe(false)
+    await expectMissing('.env.local')
+  })
+
   it('stops before all writes when an existing setup conflicts', async () => {
     await mkdir(join(root, 'convex'), { recursive: true })
     await writeFile(join(root, 'convex/auth.ts'), 'application-owned auth\n')
@@ -319,10 +457,7 @@ describe.sequential('better-convex-nuxt auth init', () => {
     const runConvex = harness.dependencies.runConvex
     harness.dependencies.runConvex = async (args, input) => {
       if (args[0] === 'env' && args[1] === 'set' && args[2] === 'BCN_AUTH_PROXY_IP_SECRET') {
-        if (failProxySecret) {
-          failProxySecret = false
-          return 1
-        }
+        if (failProxySecret) return 1
       }
       return await runConvex(args, input)
     }
@@ -332,6 +467,7 @@ describe.sequential('better-convex-nuxt auth init', () => {
     )
     expect(harness.environment.get('BETTER_AUTH_SECRETS')).toBe('0:SENTINEL_SECRET_DO_NOT_LOG')
 
+    failProxySecret = false
     await expect(
       runInitCommand([], { ...harness.dependencies, confirm: async () => true }),
     ).resolves.toBe(0)
@@ -339,9 +475,58 @@ describe.sequential('better-convex-nuxt auth init', () => {
     expect(JSON.stringify(harness.logs)).not.toContain('SENTINEL_SECRET_DO_NOT_LOG')
   })
 
+  // Catches a scripted run that goes on before `convex dev` has uploaded convex/auth.ts.
+  it.each([
+    ['env', 'set', 'BCN_AUTH_PROXY_IP_SECRET'],
+    ['run', 'auth:ensureSigningKey'],
+  ])('waits for the upload when this step fails: %s %s', async (...step: string[]) => {
+    const harness = createHarness()
+    let uploaded = false
+    harness.dependencies.wait = async () => {
+      uploaded = true
+    }
+    const runConvex = harness.dependencies.runConvex
+    harness.dependencies.runConvex = async (args, input) =>
+      step.every((part, index) => args[index] === part) && !uploaded
+        ? 1
+        : await runConvex(args, input)
+
+    await expect(runInitCommand([], harness.dependencies)).resolves.toBe(0)
+    expect(harness.logs.at(-1)).toContain('signing key')
+
+    harness.dependencies.runConvex = async (args, input) =>
+      args[0] === 'run' ? 1 : await runConvex(args, input)
+    await expect(
+      runInitCommand([], { ...harness.dependencies, confirm: async () => true }),
+    ).rejects.toThrow('Convex functions ready!')
+  })
+
+  // Catches a wait of 20 seconds that ends with advice about the upload, for a bad secret.
+  it('shows the error of a function that ran and failed, and does not try it again', async () => {
+    const harness = createHarness()
+    const runConvex = harness.dependencies.runConvex
+    let runs = 0
+    harness.dependencies.runConvex = async (args, input, onError) => {
+      if (args[0] !== 'run') return await runConvex(args, input)
+      runs += 1
+      onError?.('Failed to run function "auth:ensureSigningKey":\nError: AUTH_CONFIG_INVALID')
+      return 1
+    }
+
+    await expect(runInitCommand([], harness.dependencies)).rejects.toThrow('Signing-key')
+
+    expect(runs).toBe(1)
+    expect(harness.logs.at(-1)).toContain('AUTH_CONFIG_INVALID')
+  })
+
   it('runs without questions with --yes and takes the site URL from --site-url', async () => {
     const harness = createHarness([])
-    const { confirm: _confirm, prompt: _prompt, ...scripted } = harness.dependencies
+    const {
+      askSignInMethod: _ask,
+      confirm: _confirm,
+      prompt: _prompt,
+      ...scripted
+    } = harness.dependencies
 
     await expect(
       runInitCommand(['--yes', '--site-url', 'https://preview.example.test'], scripted),
@@ -354,7 +539,12 @@ describe.sequential('better-convex-nuxt auth init', () => {
 
   it('uses the default site URL with --yes alone', async () => {
     const harness = createHarness([])
-    const { confirm: _confirm, prompt: _prompt, ...scripted } = harness.dependencies
+    const {
+      askSignInMethod: _ask,
+      confirm: _confirm,
+      prompt: _prompt,
+      ...scripted
+    } = harness.dependencies
 
     await expect(runInitCommand(['-y'], scripted)).resolves.toBe(0)
 
@@ -390,6 +580,7 @@ describe.sequential('better-convex-nuxt auth init', () => {
 
     await expect(
       runInitCommand([], {
+        askSignInMethod: async () => '',
         confirm: async () => true,
         generateSchema: async () => 0,
         log: () => undefined,
