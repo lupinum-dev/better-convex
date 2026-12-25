@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.0
+
+### Minor Changes
+
+- [#411](https://github.com/lupinum-dev/better-convex/pull/411) [`9ecc100`](https://github.com/lupinum-dev/better-convex/commit/9ecc100abc8e5afe6ef1ca67f6e002cd927ab1f7) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the Better Auth peers to 1.7.32.
+  
+  Install `better-auth`, `@better-auth/core` and `@better-auth/oauth-provider` at exactly `1.7.32` together with this version. The auth tables do not change.
+  With email codes, a verification code for an email address that is already verified no longer signs the user in. Use the sign-in code for that.
+  The setup link for an authenticator app now uses the `issuer` option of two-factor sign-in. Before, it always showed the app name.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @lupinum/better-convex-vue@1.5.0
+
 ## 1.4.0
 
 ### Minor Changes
