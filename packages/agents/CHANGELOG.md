@@ -1,5 +1,20 @@
 # @lupinum/better-convex-agents
 
+## 0.4.0
+
+### Minor Changes
+
+- [#405](https://github.com/lupinum-dev/better-convex/pull/405) [`7359e3e`](https://github.com/lupinum-dev/better-convex/commit/7359e3e72032fb03cfbef0a3655175989e0fb7f1) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the minimum versions to Nuxt 4.6.4 and Convex 1.48.0, which fix known security problems.
+  
+  Nuxt 4.6.0 to 4.6.3 let some request paths skip route rules and middleware checks. Convex before 1.48.0 let a website read the admin key of a local anonymous deployment. Update `nuxt` and `convex` in your app first if they are older. An app that stays on Nuxt 4.6.0 or Convex 1.46.0 or newer keeps working, but pnpm warns about the peer mismatch and npm stops the install.
+
+- [#403](https://github.com/lupinum-dev/better-convex/pull/403) [`7c52415`](https://github.com/lupinum-dev/better-convex/commit/7c524157385704126a7010565566182bc2b47dab) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Add `registerMcpRoutes(http, mcp)` to `./mcp`. It registers `/mcp` and its OAuth discovery document in place of two loops in `convex/http.ts`.
+
+### Patch Changes
+
+- Updated dependencies [[`d957c10`](https://github.com/lupinum-dev/better-convex/commit/d957c103c0fba60c6438855ce306348cedb2a883), [`7359e3e`](https://github.com/lupinum-dev/better-convex/commit/7359e3e72032fb03cfbef0a3655175989e0fb7f1)]:
+  - @lupinum/better-convex-functions@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes

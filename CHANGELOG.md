@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.4.0
+
+### Minor Changes
+
+- [#403](https://github.com/lupinum-dev/better-convex/pull/403) [`7c52415`](https://github.com/lupinum-dev/better-convex/commit/7c524157385704126a7010565566182bc2b47dab) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Add `useAgentConsent({ scopes })` for the login and consent pages of MCP hosts. It checks the signed request, sends the decision once, and goes only to your application or the host's callback. Your application keeps the design and the text.
+
+- [#407](https://github.com/lupinum-dev/better-convex/pull/407) [`b8d44bd`](https://github.com/lupinum-dev/better-convex/commit/b8d44bd270712ccf322c2e4e052c7a0be5c82a86) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change `auth init` to use the auth component from the package and to offer password or email codes.
+  
+  New apps no longer get a `convex/betterAuth/` folder. `--sign-in password` or `--sign-in email-codes` answers the new question; `--yes` alone still means password. Email codes also write `convex-auth.ts` in the Nuxt source folder, usually `app/`. For organizations, two-factor or guests, pass `--local-component`. Apps that have a local component keep it. The command now waits until `pnpm dev` has uploaded the new files. It shows the error when Convex refuses a step. A script that pipes answers must pass `--sign-in` and send no answer for the schema.
+
+- [#401](https://github.com/lupinum-dev/better-convex/pull/401) [`4b42104`](https://github.com/lupinum-dev/better-convex/commit/4b421041da6a4bad4711834b742096c539094deb) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Add production builds to `better-convex-nuxt convex deploy`: without `.env.local`, it uses a production `CONVEX_DEPLOY_KEY` from the environment, so a Vercel project needs no build script.
+  
+  Before the deploy, one error names every missing or wrong production setting. Vercel preview builds deploy nothing.
+  With `.env.local`, `deploy` now stops when the environment also has a deploy key of another deployment.
+
+- [#404](https://github.com/lupinum-dev/better-convex/pull/404) [`b733115`](https://github.com/lupinum-dev/better-convex/commit/b733115ec2e9786f6ae296e1c0d3e5f578a145a1) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix expired OAuth refresh tokens that stayed in the database forever: each new refresh token now starts a cleanup that deletes up to 32 expired ones.
+  
+  With the packaged auth component you do nothing. With a local component that has OAuth tables, run `better-convex-nuxt auth schema` once with your usual `--config` and `--output`, commit both files and deploy.
+  Until then the app still deploys and connections still renew, but expired rows stay and `auth schema --check` fails; it now prints the command to run.
+
+- [#405](https://github.com/lupinum-dev/better-convex/pull/405) [`7359e3e`](https://github.com/lupinum-dev/better-convex/commit/7359e3e72032fb03cfbef0a3655175989e0fb7f1) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the minimum versions to Nuxt 4.6.4 and Convex 1.48.0, which fix known security problems.
+  
+  Nuxt 4.6.0 to 4.6.3 let some request paths skip route rules and middleware checks. Convex before 1.48.0 let a website read the admin key of a local anonymous deployment. Update `nuxt` and `convex` in your app first if they are older. An app that stays on Nuxt 4.6.0 or Convex 1.46.0 or newer keeps working, but pnpm warns about the peer mismatch and npm stops the install.
+
+- [#404](https://github.com/lupinum-dev/better-convex/pull/404) [`b733115`](https://github.com/lupinum-dev/better-convex/commit/b733115ec2e9786f6ae296e1c0d3e5f578a145a1) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Add an empty optional column, `bcnSecurityGeneration`, to the `oauthConsent` table. 1.x never writes it; it makes a rollback from a later major version possible.
+  
+  With the packaged auth component you do nothing. With a local component that has OAuth tables, run `better-convex-nuxt auth schema` once and commit both files.
+
+- [#407](https://github.com/lupinum-dev/better-convex/pull/407) [`b8d44bd`](https://github.com/lupinum-dev/better-convex/commit/b8d44bd270712ccf322c2e4e052c7a0be5c82a86) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Add a log warning for `triggers` without `authFunctions`, which never ran.
+  
+  When a handler should run and has no function to run it, Convex logs `AUTH_TRIGGERS_NOT_CONNECTED` once with the line to add. Sign-in keeps working. The types stay the same.
+
+### Patch Changes
+
+- [#408](https://github.com/lupinum-dev/better-convex/pull/408) [`af4cd0a`](https://github.com/lupinum-dev/better-convex/commit/af4cd0a2de8707b667d047e58ccde1f9a2233d71) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix data of the previous user that stayed in the page source after a sign-out or a user switch without a page load. The module now also empties the Nuxt payload element (`__NUXT_DATA__`), which held the user and the query results of the server render.
+
+- [#408](https://github.com/lupinum-dev/better-convex/pull/408) [`af4cd0a`](https://github.com/lupinum-dev/better-convex/commit/af4cd0a2de8707b667d047e58ccde1f9a2233d71) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix the error of an action whose connection was lost while it ran: `error.outcome` is now `'unknown'`, as documented, because the action may have run. Before, it was `undefined`, like a failure that Convex confirmed.
+- Updated dependencies [[`af4cd0a`](https://github.com/lupinum-dev/better-convex/commit/af4cd0a2de8707b667d047e58ccde1f9a2233d71), [`7359e3e`](https://github.com/lupinum-dev/better-convex/commit/7359e3e72032fb03cfbef0a3655175989e0fb7f1)]:
+  - @lupinum/better-convex-vue@1.4.0
+
 ## 1.3.0
 
 ### Minor Changes

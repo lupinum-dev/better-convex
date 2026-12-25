@@ -1,5 +1,17 @@
 # @lupinum/better-convex-vue
 
+## 1.4.0
+
+### Minor Changes
+
+- [#405](https://github.com/lupinum-dev/better-convex/pull/405) [`7359e3e`](https://github.com/lupinum-dev/better-convex/commit/7359e3e72032fb03cfbef0a3655175989e0fb7f1) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the minimum versions to Nuxt 4.6.4 and Convex 1.48.0, which fix known security problems.
+  
+  Nuxt 4.6.0 to 4.6.3 let some request paths skip route rules and middleware checks. Convex before 1.48.0 let a website read the admin key of a local anonymous deployment. Update `nuxt` and `convex` in your app first if they are older. An app that stays on Nuxt 4.6.0 or Convex 1.46.0 or newer keeps working, but pnpm warns about the peer mismatch and npm stops the install.
+
+### Patch Changes
+
+- [#408](https://github.com/lupinum-dev/better-convex/pull/408) [`af4cd0a`](https://github.com/lupinum-dev/better-convex/commit/af4cd0a2de8707b667d047e58ccde1f9a2233d71) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix the error of an action whose connection was lost while it ran: `error.outcome` is now `'unknown'`, as documented, because the action may have run. Before, it was `undefined`, like a failure that Convex confirmed.
+
 ## 1.3.0
 
 No changes in this release.
