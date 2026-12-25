@@ -657,6 +657,77 @@ BCN_AUTH_PROXY_IP_SECRET=${PROXY_SECRET}`,
     expect(error).toBe('')
   })
 
+  it('deploys nothing in a Vercel preview build that wrote a production key to .env.local', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const { error, started, status } = await deploy(
+      { VERCEL_ENV: 'preview', CONVEX_DEPLOY_KEY: undefined },
+      { '.env.local': `CONVEX_DEPLOY_KEY=${KEY}` },
+    )
+    expect(error).toBe('')
+    expect(status).toBe(0)
+    expect(started).toBeUndefined()
+  })
+
+  it('merges inline module options with `convex` like Nuxt does', async () => {
+    const { error } = await deploy(
+      {},
+      {
+        'nuxt.config.ts': `export default defineNuxtConfig({
+          modules: [['@lupinum/better-convex-nuxt', { auth: { origin: undefined, trustedClientIpHeader: 'x-real-ip' } }]],
+          convex: { auth: { origin: 'https://app.example.com' } },
+        })`,
+      },
+    )
+    expect(error).toBe('')
+  })
+
+  it('keeps an empty URL of runtimeConfig, like the deployed application', async () => {
+    const settings = { NUXT_PUBLIC_CONVEX_URL: undefined, NUXT_PUBLIC_CONVEX_SITE_URL: undefined }
+    const config = (key: 'url' | 'siteUrl', value: string) => ({
+      'nuxt.config.ts': `export default defineNuxtConfig({
+        convex: { url: 'https://happy-otter-123.convex.cloud', ${key === 'siteUrl' ? `siteUrl: '${value}'` : ''} },
+        runtimeConfig: { public: { convex: { ${key}: '' } } },
+      })`,
+    })
+
+    const noUrl = await deploy(settings, config('url', ''))
+    expect(noUrl.started).toBeUndefined()
+    expect(noUrl.error).toContain('- NUXT_PUBLIC_CONVEX_URL: missing')
+
+    // An empty site URL is derived from the deployment URL, not taken from the module option.
+    const derived = await deploy(settings, config('siteUrl', 'http://localhost:3211'))
+    expect(derived.error).toBe('')
+  })
+
+  it('keeps an empty URL of the environment, like the deployed application', async () => {
+    const { error, started } = await deploy(
+      { NUXT_PUBLIC_CONVEX_URL: '' },
+      {
+        'nuxt.config.ts': `export default defineNuxtConfig({
+          convex: { url: 'https://happy-otter-123.convex.cloud' },
+        })`,
+      },
+    )
+    expect(started).toBeUndefined()
+    expect(error).toContain('- NUXT_PUBLIC_CONVEX_URL: missing')
+  })
+
+  // The build comes after the deploy, so its own check would be too late.
+  it.each([
+    ['url', "url: 'http://backend.example.com'"],
+    ['siteUrl', "url: 'https://happy-otter-123.convex.cloud', siteUrl: 'http://site.example.com'"],
+  ])(
+    'refuses a convex.%s that stops the build, also with a correct environment',
+    async (name, options) => {
+      const { error, started } = await deploy(
+        {},
+        { 'nuxt.config.ts': `export default defineNuxtConfig({ convex: { ${options} } })` },
+      )
+      expect(started).toBeUndefined()
+      expect(error).toContain(`- convex.${name} in nuxt.config: `)
+    },
+  )
+
   it.each(['production', 'preview'])(
     'refuses --cmd, which a preview build would skip: %s',
     async (environment) => {

@@ -1,11 +1,13 @@
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
 
 import { useAgentConsent } from '../../src/runtime/composables/useAgentConsent'
 import { captureInNuxt } from '../helpers/nuxt-runtime-harness'
 
 const { route } = vi.hoisted(() => ({ route: { fullPath: '/' } }))
-mockNuxtImport('useRoute', () => () => route)
+// Reactive, like the route of a page that stays mounted while its query changes.
+mockNuxtImport('useRoute', () => () => reactive(route))
 
 const siteUrl = 'https://notes.convex.site'
 const callback = 'https://claude.ai/api/mcp/auth_callback'
@@ -20,7 +22,7 @@ const signed = {
 }
 
 type Reply = { status?: number; body?: unknown }
-const prelogin = vi.fn((_body: unknown): Reply => ({}))
+const prelogin = vi.fn((_body: unknown): Reply | Promise<Reply> => ({}))
 const consent = vi.fn((_body: unknown): Reply | Promise<Reply> => ({}))
 const assign = vi.fn()
 
@@ -29,7 +31,7 @@ function query(changes: Record<string, string> = {}): string {
 }
 
 async function open(oauthQuery: string) {
-  route.fullPath = `/oauth/consent?${oauthQuery}`
+  reactive(route).fullPath = `/oauth/consent?${oauthQuery}`
   const { result } = await captureInNuxt(() => useAgentConsent({ scopes }), {
     convexConfig: { siteUrl },
   })
@@ -136,6 +138,39 @@ describe('useAgentConsent', () => {
     expect(request.value).toBeNull()
     await approve()
     expect(consent).not.toHaveBeenCalled()
+  })
+
+  it('shows and approves only the request of the current query', async () => {
+    let answerFirst!: (reply: Reply) => void
+    prelogin.mockReturnValueOnce(new Promise<Reply>((resolve) => (answerFirst = resolve)))
+    const first = query({ state: 'first' })
+    reactive(route).fullPath = `/oauth/consent?${first}`
+    const { result } = await captureInNuxt(() => useAgentConsent({ scopes }), {
+      convexConfig: { siteUrl },
+    })
+    await vi.waitFor(() => expect(prelogin).toHaveBeenCalledOnce())
+
+    const second = query({ state: 'second' })
+    reactive(route).fullPath = `/oauth/consent?${second}`
+    await vi.waitFor(() => expect(result.request.value?.oauthQuery).toBe(second))
+    // The late answer for the first query changes nothing.
+    answerFirst({ body: { client_id: 'client-1', client_name: 'Claude' } })
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(result.request.value?.oauthQuery).toBe(second)
+
+    // While a new query is checked, nothing of the previous one can be approved.
+    const third = query({ state: 'third' })
+    let answerThird!: (reply: Reply) => void
+    prelogin.mockReturnValueOnce(new Promise<Reply>((resolve) => (answerThird = resolve)))
+    reactive(route).fullPath = `/oauth/consent?${third}`
+    await vi.waitFor(() => expect(result.status.value).toBe('checking'))
+    expect(result.request.value).toBeNull()
+    await result.approve()
+    answerThird({ body: { client_id: 'client-1', client_name: 'Claude' } })
+    await vi.waitFor(() => expect(result.status.value).toBe('ready'))
+    await result.approve()
+
+    expect(consent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ oauth_query: third }))
   })
 
   it('approves exactly the checked scopes, once, and returns to the agent', async () => {

@@ -2,6 +2,7 @@ import { isExactLoopbackHost, normalizeAuthOrigin } from '../shared/auth-origin'
 import { requireProxyIpSecret } from '../shared/client-ip'
 import { normalizeTrustedClientIpHeader } from '../utils/auth-config'
 import { resolveConvexSiteUrl } from '../utils/convex-config'
+import { normalizeConvexDeploymentUrl, normalizeConvexSiteUrl } from '../utils/site-url'
 
 interface ConvexNuxtOptions {
   url?: string
@@ -68,14 +69,18 @@ export async function findProductionSettingProblems(
   let runtimeOptions: Pick<ConvexNuxtOptions, 'url' | 'siteUrl'> = {}
   const nodeEnvironment = process.env.NODE_ENV
   try {
-    const { loadNuxtConfig } = await import('@nuxt/kit')
+    const [{ loadNuxtConfig }, { defu }] = await Promise.all([import('@nuxt/kit'), import('defu')])
     // Like `nuxt build`: with NODE_ENV=production, and with .env added to process.env.
     process.env.NODE_ENV = 'production'
     const config = await loadNuxtConfig({ cwd, envName: 'production' })
     const inline = config.modules?.find(
       (entry) => Array.isArray(entry) && entry[0] === '@lupinum/better-convex-nuxt',
     ) as [string, ConvexNuxtOptions?] | undefined
-    options = { ...(config as { convex?: ConvexNuxtOptions }).convex, ...inline?.[1] }
+    // Like Nuxt: inline options over `convex`, merged deeply, and undefined overrides nothing.
+    options = defu(
+      inline?.[1] ?? {},
+      (config as { convex?: ConvexNuxtOptions }).convex ?? {},
+    ) as ConvexNuxtOptions
     runtimeOptions = (config.runtimeConfig?.public?.convex ?? {}) as typeof runtimeOptions
   } catch (error) {
     report('nuxt.config', `it could not be loaded: ${message(error)}`)
@@ -84,17 +89,29 @@ export async function findProductionSettingProblems(
     else process.env.NODE_ENV = nodeEnvironment
   }
 
-  // The order in which the deployed application reads them.
+  // The module checks its own options in the build, also when the environment replaces them.
+  for (const [name, value, normalize] of [
+    ['url', options.url, normalizeConvexDeploymentUrl],
+    ['siteUrl', options.siteUrl, normalizeConvexSiteUrl],
+  ] as const) {
+    if (!value) continue
+    try {
+      normalize(value)
+    } catch (error) {
+      report(`convex.${name} in nuxt.config`, `${message(error)}.`)
+    }
+  }
+
+  // The order in which the deployed application reads them. An empty string in the environment
+  // or in runtimeConfig wins over what follows it, so only `??` may follow these two.
   const url =
-    environment.NUXT_PUBLIC_CONVEX_URL ||
-    runtimeOptions.url ||
-    options.url ||
-    environment.CONVEX_URL
+    environment.NUXT_PUBLIC_CONVEX_URL ??
+    runtimeOptions.url ??
+    (options.url || environment.CONVEX_URL)
   const siteUrl =
-    environment.NUXT_PUBLIC_CONVEX_SITE_URL ||
-    runtimeOptions.siteUrl ||
-    options.siteUrl ||
-    environment.CONVEX_SITE_URL
+    environment.NUXT_PUBLIC_CONVEX_SITE_URL ??
+    runtimeOptions.siteUrl ??
+    (options.siteUrl || environment.CONVEX_SITE_URL)
   report(
     'NUXT_PUBLIC_CONVEX_URL',
     url ? convexOriginProblem(url, 'convex.url', deployment) : 'missing.',
