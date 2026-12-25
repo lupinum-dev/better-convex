@@ -1,8 +1,11 @@
 import { BaseConvexClient } from 'convex/browser'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { normalizeConvexError } from '../../packages/vue/src/errors'
+
 class TestWebSocket {
   static sent: string[] = []
+  static latest: TestWebSocket | undefined
 
   onopen: (() => void) | null = null
   onclose: ((event: { code: number; reason: string }) => void) | null = null
@@ -10,6 +13,7 @@ class TestWebSocket {
   onmessage: ((event: { data: string }) => void) | null = null
 
   constructor() {
+    TestWebSocket.latest = this
     queueMicrotask(() => this.onopen?.())
   }
 
@@ -52,5 +56,20 @@ describe('pinned Convex client provider contract', () => {
 
     second.unsubscribe()
     expect(TestWebSocket.sent).toHaveLength(baseline + 2)
+  })
+  it('reports an action as possibly run when the connection is lost after it was sent', async () => {
+    client = new BaseConvexClient('https://provider-contract.convex.cloud', () => {}, {
+      logger: false,
+      unsavedChangesWarning: false,
+      webSocketConstructor: TestWebSocket as unknown as typeof WebSocket,
+    })
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
+
+    const failure = client.action('email:send', {}).catch(normalizeConvexError)
+    expect(TestWebSocket.sent.at(-1)).toContain('"udfPath":"email:send"')
+    // The network drops the connection. Convex reconnects and rejects the action.
+    TestWebSocket.latest!.onclose!({ code: 1006, reason: '' })
+
+    expect(await failure).toMatchObject({ kind: 'unknown', outcome: 'unknown' })
   })
 })

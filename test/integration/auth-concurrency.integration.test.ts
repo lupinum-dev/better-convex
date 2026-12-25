@@ -300,6 +300,108 @@ describe('auth adapter on the pinned backend', () => {
     if (parent) rmSync(parent, { recursive: true, force: true })
   })
 
+  // Catches: expired rows deleted inside the renewal itself. Parallel renewals then
+  // conflict on the same oldest rows, and a renewal that loses has already used up
+  // its parent token. convex-test has no write conflicts, so only a backend shows it.
+  it('renews in parallel while a backlog of expired refresh rows is deleted', async () => {
+    const suffix = randomUUID()
+    const now = Date.now()
+    const id = (name: string) => `bcn-refresh-backlog-${name}-${suffix}`
+    const resource = `https://${suffix}.example.test/mcp`
+    const scopes = ['mcp:read', 'offline_access']
+    const dates = { createdAt: now, updatedAt: now }
+    const create = (model: string, data: JsonRecord, from = client) =>
+      from.function(adapter.create, componentPath, { model, data })
+    await create('user', {
+      id: id('user'),
+      email: `${id('user')}@example.test`,
+      emailVerified: true,
+      name: 'Refresh backlog',
+      ...dates,
+    })
+    await create('session', {
+      id: id('session'),
+      userId: id('user'),
+      token: id('session-token'),
+      expiresAt: now + 3_600_000,
+      ...dates,
+    })
+    await create('oauthClient', {
+      id: id('client'),
+      clientId: id('client'),
+      redirectUris: ['https://client.example.test/callback'],
+      scopes,
+      ...dates,
+    })
+    await create('oauthResource', {
+      id: id('resource'),
+      identifier: resource,
+      name: 'Refresh backlog',
+      ...dates,
+    })
+    await create('oauthClientResource', {
+      id: id('link'),
+      clientId: id('client'),
+      resourceId: resource,
+      createdAt: now,
+    })
+    await create('oauthConsent', {
+      id: id('consent'),
+      clientId: id('client'),
+      userId: id('user'),
+      scopes,
+      resources: [resource],
+      ...dates,
+    })
+    const issue = (name: string, expiresAt: number, from: AdminClient) =>
+      create(
+        'oauthRefreshToken',
+        {
+          id: id(name),
+          token: id(name),
+          clientId: id('client'),
+          userId: id('user'),
+          sessionId: id('session'),
+          resources: [resource],
+          scopes,
+          createdAt: now,
+          expiresAt,
+        },
+        from,
+      )
+    const clients = Array.from({ length: 50 }, () => convexClient(url, adminKey))
+    const expiry = Date.now() + 20_000
+    await Promise.all(
+      clients.map(async (from, lane) => {
+        for (let index = 0; index < 20; index++) await issue(`old-${lane}-${index}`, expiry, from)
+      }),
+    )
+    await sleep(expiry - Date.now() + 100)
+
+    const renewals = await Promise.all(
+      clients.map((from, lane) =>
+        issue(`new-${lane}`, now + 3_000_000, from).then(
+          () => 'renewed',
+          (error: unknown) => failureClass(error),
+        ),
+      ),
+    )
+    expect(new Set(renewals)).toEqual(new Set(['renewed']))
+    // 50 new rows delete all 1,000 expired ones, each at most 32.
+    await expect
+      .poll(
+        () =>
+          client
+            .function(adapter.count, componentPath, {
+              model: 'oauthRefreshToken',
+              where: [{ field: 'expiresAt', operator: 'lte', value: expiry }],
+            })
+            .catch(() => 'more rows than one count reads'),
+        { timeout: 60_000 },
+      )
+      .toBe(0)
+  })
+
   it('admits sessions only through the component transport, never publicly', async () => {
     const suffix = randomUUID()
     const args = {

@@ -4,6 +4,6 @@
   "type": "module",
   "dependencies": {
     "@lupinum/better-convex-nuxt": "workspace:*",
-    "convex": "1.46.0"
+    "convex": "1.48.0"
   }
 }

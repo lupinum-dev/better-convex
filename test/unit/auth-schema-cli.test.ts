@@ -68,6 +68,9 @@ describe('auth schema CLI authority', () => {
       expect(result.status).toBe(1)
       expect(result.stderr).toContain(`stale: ${schemaPath}`)
       expect(result.stderr).toContain(`stale: ${metadataPath}`)
+      expect(result.stderr).toContain(
+        `better-convex-nuxt auth schema --config ${twoFactorDirectory}/schemaOptions.ts --output ${output}\``,
+      )
       expect(readFileSync(schemaPath, 'utf8')).toBe(staleSchema)
       expect(readFileSync(metadataPath, 'utf8')).toBe(staleMetadata)
     } finally {

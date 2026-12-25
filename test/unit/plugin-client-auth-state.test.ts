@@ -1,5 +1,6 @@
 import { createBetterConvex } from '@lupinum/better-convex-vue'
 import type { AuthTokenFetcher } from 'convex/browser'
+import { Window } from 'happy-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, shallowRef, type App } from 'vue'
 
@@ -157,11 +158,12 @@ async function setupPlugin(
   })
   // Nuxt calls this setup with the same payload, provide and Vue app surfaces.
   const setup = plugin.setup as unknown as (input: {
+    _id: string
     payload: typeof payload
     provide: typeof provide
     vueApp: App
   }) => void
-  setup({ payload, provide, vueApp: app })
+  setup({ _id: 'nuxt-app', payload, provide, vueApp: app })
   await drainMicrotasks()
   return provide
 }
@@ -176,6 +178,7 @@ function controller() {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('window', { location: { origin: 'https://app.example.com' } })
+  vi.stubGlobal('document', new Window().document)
   wire.autoConfirm = true
   wire.confirmations = []
   state.identity = shallowRef(toAuthenticatedIdentity({ id: 'alice', name: 'Alice' }))
@@ -300,6 +303,18 @@ describe('auth client app-facing state projection', () => {
     await drainMicrotasks()
     expect(clearNuxtDataMock).toHaveBeenCalledTimes(2)
     expect(Object.keys(payload.data)).toEqual(['convex:status:list:auth:none'])
+  })
+
+  it('removes the server-rendered data of the previous user from the page on sign-out', async () => {
+    document.body.innerHTML =
+      '<script type="application/json" data-nuxt-data="nuxt-app">["private note of alice"]</script>'
+    await setupPlugin()
+    expect(document.body.innerHTML).toContain('private note of alice')
+
+    source.session.value = { ...source.session.value, data: null }
+    await drainMicrotasks()
+    expect(state.identity.value).toEqual(ANONYMOUS_IDENTITY)
+    expect(document.body.innerHTML).not.toContain('private note of alice')
   })
 
   it('settles integrated sign-in only after Convex confirms the new identity', async () => {

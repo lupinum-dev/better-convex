@@ -439,6 +439,43 @@ describe('official provider renewal through the canonical Convex adapter', () =>
     expect((await request(first.body.refresh_token)).status).toBe(400)
     expect(await test.query(component.adapter.count, { model: 'oauthConsent' })).toBe(0)
   })
+  it('clears an expired backlog while one connection renews, and still ends it on token reuse', async () => {
+    const { test, request } = await init()
+    const row = await test.query(component.adapter.findOne, {
+      model: 'oauthRefreshToken',
+      where: [{ field: 'id', value: 'refresh' }],
+    })
+    for (let index = 0; index < 70; index++)
+      await test.mutation(component.adapter.create, {
+        model: 'oauthRefreshToken',
+        data: {
+          ...row,
+          id: `expired-${index}`,
+          token: `synthetic-expired-hash-${index}`,
+          expiresAt: now + 1000,
+        },
+      })
+    vi.setSystemTime(now + 2000)
+    const counts: number[] = []
+    let token = originalToken
+    for (let renewal = 0; renewal < 3; renewal++) {
+      const renewed = await request(token)
+      expect(renewed, JSON.stringify(renewed)).toMatchObject({ status: 200 })
+      token = renewed.body.refresh_token
+      // The cleanup is a scheduled mutation of its own; only Date is faked here.
+      await new Promise((ready) => setTimeout(ready, 0))
+      await test.finishInProgressScheduledFunctions()
+      counts.push(await test.query(component.adapter.count, { model: 'oauthRefreshToken' }))
+    }
+    // 71 rows, one more and at most 32 fewer per renewal. The four that stay are
+    // the live token and the three used ones, which have not expired.
+    expect(counts).toEqual([40, 9, 4])
+
+    vi.setSystemTime(now + 20000)
+    expect((await request()).status).toBe(400)
+    expect((await request(token)).status).toBe(400)
+    expect(await test.query(component.adapter.count, { model: 'oauthConsent' })).toBe(0)
+  })
   it('handles concurrent refresh without creating two successors', async () => {
     const { test, request } = await init()
     const results = await Promise.all([request(), request()])
@@ -738,5 +775,39 @@ describe('beta refresh tokens after the 1.0 upgrade', () => {
     const renewed = await request()
     expect(renewed.status, JSON.stringify(renewed.body)).toBe(200)
     expect(decodeJwt(renewed.body.access_token)).toMatchObject({ bcn_grant_id: 'consent' })
+  })
+})
+
+describe('consents that a later major version stored before a rollback', () => {
+  it('validates, renews and ignores the reserved security generation', async () => {
+    const { test, request } = await init()
+    const consent = await test.query(component.adapter.findOne, {
+      model: 'oauthConsent',
+      where: [{ field: 'id', value: 'consent' }],
+    })
+    expect(consent).not.toBeNull()
+    await test.mutation(component.adapter.deleteOne, {
+      model: 'oauthConsent',
+      where: [{ field: 'id', value: 'consent' }],
+    })
+    await test.mutation(component.betaStorage.insert, {
+      table: 'oauthConsent',
+      row: { ...consent, bcnSecurityGeneration: 3 },
+    })
+
+    expect((await request()).status).toBe(200)
+    expect(
+      await test.query(component.adapter.findOne, {
+        model: 'oauthConsent',
+        where: [{ field: 'id', value: 'consent' }],
+      }),
+    ).toEqual(consent)
+    await expect(
+      test.mutation(component.adapter.updateOne, {
+        model: 'oauthConsent',
+        where: [{ field: 'id', value: 'consent' }],
+        update: { bcnSecurityGeneration: 4 },
+      }),
+    ).rejects.toThrow('AUTH_FIELD_UNKNOWN:oauthConsent.bcnSecurityGeneration')
   })
 })

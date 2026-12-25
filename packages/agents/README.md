@@ -39,7 +39,7 @@ the standard OAuth challenge, and gives your tools the verified user as a typed 
 ## Requirements
 
 - Node.js `^22.19.0 || ^24.11.0`
-- Convex `>=1.46.0 <2` and `@lupinum/better-convex-functions`
+- Convex `>=1.48.0 <2` and `@lupinum/better-convex-functions`
 - For MCP hosts: `@modelcontextprotocol/server` `2.3.1` (an exact peer dependency that only
   `/mcp` loads) and an OAuth token verifier. With Better Convex authentication, the auth
   factory from `@lupinum/better-convex-nuxt/better-auth/server` provides it.
@@ -78,6 +78,7 @@ Serve them to MCP hosts from `convex/http.ts`. `auth` is the Better Convex auth 
 ```ts
 // convex/http.ts
 const mcp = createMcpServer(auth, { name: 'Projects', agents })
+registerMcpRoutes(http, mcp)
 ```
 
 `starters/mcp-oauth-agent` in the repository is the complete example, with login, consent and
@@ -219,6 +220,7 @@ documentation. Read the package README and its TypeScript types instead.
 | ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `defineTools`                   | `.`     | Tools, approvals, activity and housekeeping from the operations that have a `tool` field.                                                                                                            |
 | `createMcpServer`               | `/mcp`  | The MCP door: an HTTP action that publishes the tools of `defineTools` to MCP hosts.                                                                                                                 |
+| `registerMcpRoutes`             | `/mcp`  | Registers `/mcp` and its OAuth discovery document on the Convex HTTP router.                                                                                                                         |
 | `handleMcpRequest`              | `/mcp`  | Handles one MCP HTTP request. Options: `serverInfo`, `resource`, `authorization`, `configureServer`, and optional `requestState`, `exposeErrorCodes`, and `onToolError`.                             |
 | `projectMcpToolError`           | `/mcp`  | Turns an exposed `ConvexError` into a tool error result. Returns `undefined` for any other error.                                                                                                    |
 | `McpUnsupportedCapabilityError` | `/mcp`  | Thrown when the server offers a capability other than tools and resources.                                                                                                                           |

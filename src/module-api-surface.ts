@@ -33,6 +33,7 @@ export const composableAutoImports = [
 ] as const satisfies readonly ModuleImportRegistration[]
 
 export const authAutoImports = [
+  { name: 'useAgentConsent', from: './runtime/composables/useAgentConsent' },
   { name: 'useConvexAuth', from: './runtime/composables/useConvexAuth' },
   { name: 'useConvexAuthReturnTo', from: './runtime/composables/useConvexAuthReturnTo' },
   { name: 'normalizeLocalRedirectPath', from: './runtime/utils/auth-route-protection' },
