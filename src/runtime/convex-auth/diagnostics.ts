@@ -156,6 +156,6 @@ export function logAuthEmailFailure(
  */
 export function logTriggersNotConnected(handlers: readonly string[]): void {
   console.warn(
-    `[better-convex] AUTH_TRIGGERS_NOT_CONNECTED: ${handlers.join(', ')} did not run, because createBetterConvexAuth has "triggers" but no matching "authFunctions". Add this line above it: const authFunctions: AuthFunctions = internal.auth - then pass authFunctions in its options, and export this from the same file: const { onCreate, onUpdate, onDelete } = auth.triggerFunctions()`,
+    `[better-convex] AUTH_TRIGGERS_NOT_CONNECTED: ${handlers.join(', ')} cannot run, because createBetterConvexAuth has "triggers" but no matching "authFunctions". Add this line above it: const authFunctions: AuthFunctions = internal.auth - then pass authFunctions in its options, and export this from the same file: const { onCreate, onUpdate, onDelete } = auth.triggerFunctions()`,
   )
 }
