@@ -657,6 +657,17 @@ BCN_AUTH_PROXY_IP_SECRET=${PROXY_SECRET}`,
     expect(error).toBe('')
   })
 
+  it('deploys nothing in a Vercel preview build that wrote a production key to .env.local', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const { error, started, status } = await deploy(
+      { VERCEL_ENV: 'preview', CONVEX_DEPLOY_KEY: undefined },
+      { '.env.local': `CONVEX_DEPLOY_KEY=${KEY}` },
+    )
+    expect(error).toBe('')
+    expect(status).toBe(0)
+    expect(started).toBeUndefined()
+  })
+
   it.each(['production', 'preview'])(
     'refuses --cmd, which a preview build would skip: %s',
     async (environment) => {

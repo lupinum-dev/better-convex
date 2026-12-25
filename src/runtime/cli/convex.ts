@@ -295,7 +295,7 @@ function assertBuildDeployArguments(arguments_: readonly string[]): void {
   // A preview build deploys nothing, so it would skip this command and still succeed.
   if (arguments_.some((argument) => /^--cmd(?:=|$)/u.test(argument))) {
     throw new Error(
-      '--cmd is not supported without .env.local. Run the build after the deploy: `better-convex-nuxt convex deploy && nuxt build`.',
+      '--cmd is not supported without .env.local or in a Vercel preview build. Run the build after the deploy: `better-convex-nuxt convex deploy && nuxt build`.',
     )
   }
 }
@@ -533,11 +533,8 @@ export async function runConvexCommand(
     return 0
   }
   const inherited = options.inheritedEnvironment ?? process.env
-  if (
-    arguments_[0] === 'deploy' &&
-    isVercelNonProductionBuild(inherited) &&
-    !(await authorityFileExists(resolve(options.cwd ?? process.cwd())))
-  ) {
+  // Before .env.local is looked at: an earlier build step can write that file with a production key.
+  if (arguments_[0] === 'deploy' && isVercelNonProductionBuild(inherited)) {
     assertBuildDeployArguments(arguments_.slice(1))
     console.log(
       `[better-convex-nuxt] Convex is not deployed: this is not a Vercel production build (VERCEL_ENV is ${inherited.VERCEL_ENV || 'not set'}).`,
