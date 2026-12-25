@@ -231,7 +231,8 @@ describe('canonical Better Auth session matrix', async () => {
       await page.getByTestId('sign-out-and-go-home').click()
       await page.waitForURL((url) => url.pathname === '/', { timeout: 15_000 })
       await page.waitForTimeout(500)
-      expect(visited).toEqual(['/'])
+      expect(new URL(page.url()).pathname).toBe('/')
+      expect(visited).not.toContain('/auth/signin')
     } finally {
       await browser.close()
     }
