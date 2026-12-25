@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { appendFile, chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseEnv } from 'node:util'
 
@@ -17,7 +17,12 @@ export interface InitDependencies {
   confirm(message: string): Promise<boolean>
   prompt(message: string, defaultValue: string): Promise<string>
   readDevelopmentAuthorityLabel(): Promise<string>
-  runConvex(args: readonly string[], input?: string): Promise<number>
+  /** `onError` gets what the Convex CLI wrote to stderr. */
+  runConvex(
+    args: readonly string[],
+    input?: string,
+    onError?: (output: string) => void,
+  ): Promise<number>
   readEnvironmentNames(): Promise<ReadonlySet<string>>
   generateSchema(args: readonly string[]): Promise<number>
   randomSecret(): string
@@ -143,8 +148,6 @@ export default {
 `,
 } as const
 
-// Nuxt 4 looks for the auth-client definition in `<srcDir>/convex-auth.ts`; `app/` is the default srcDir.
-const TYPED_CLIENT_PATH = 'app/convex-auth.ts'
 const PROXY_SECRET_NAME = 'BCN_AUTH_PROXY_IP_SECRET'
 const LOCAL_ENV_FILE = '.env.local'
 const UPLOAD_RETRIES = 10
@@ -162,6 +165,16 @@ export default defineConvexAuthClient({
   plugins: [emailOTPClient()],
 })
 `,
+}
+
+/**
+ * The module reads `convex-auth.ts` only in Nuxt's source folder. Ask Nuxt for it: in an app that
+ * keeps its pages in the root, a new `app/` folder would become the source folder and hide them.
+ */
+async function typedClientPath(root: string): Promise<string> {
+  const { loadNuxtConfig } = await import('@nuxt/kit')
+  const { srcDir } = await loadNuxtConfig({ cwd: root })
+  return join(relative(root, srcDir), 'convex-auth.ts')
 }
 
 async function readOptional(path: string): Promise<string | undefined> {
@@ -187,7 +200,11 @@ function defaultDependencies(root: string): InitDependencies & { close(): void }
   }
   const runDevelopmentConvex = async (
     args: readonly string[],
-    options: { input?: string; onStdout?: (output: string) => void } = {},
+    options: {
+      input?: string
+      onStderr?: (output: string) => void
+      onStdout?: (output: string) => void
+    } = {},
   ) => {
     const authority = await developmentAuthority()
     return await runConvexCommand(args, {
@@ -222,7 +239,8 @@ function defaultDependencies(root: string): InitDependencies & { close(): void }
     async readDevelopmentAuthorityLabel() {
       return (await developmentAuthority()).label
     },
-    runConvex: async (args, input) => await runDevelopmentConvex(args, { input }),
+    runConvex: async (args, input, onError) =>
+      await runDevelopmentConvex(args, { input, onStderr: onError }),
     async readEnvironmentNames() {
       let output = ''
       const status = await runDevelopmentConvex(['env', 'list', '--names-only'], {
@@ -334,9 +352,10 @@ async function inspectFiles(
   const entries: Record<string, string> = {}
   // Email codes need the client plugin. It comes before convex/auth.ts, so a run that stops
   // halfway asks for it again.
-  if (parsed.typedClient || (existingAuth === undefined && signIn === 'email-codes')) {
-    entries[TYPED_CLIENT_PATH] = clientTemplates[signIn]
-  }
+  const writesClient =
+    parsed.typedClient || (existingAuth === undefined && signIn === 'email-codes')
+  const clientPath = writesClient ? await typedClientPath(root) : undefined
+  if (clientPath) entries[clientPath] = clientTemplates[signIn]
   Object.assign(entries, appTemplates, {
     'convex/auth.ts': authTemplates[signIn],
     'convex/convex.config.ts': convexConfigTemplate(local ? LOCAL_COMPONENT : PACKAGED_COMPONENT),
@@ -350,7 +369,7 @@ async function inspectFiles(
     const existing = await readOptional(path)
     // The typed client, and a whole local component, may be added to an app that is set up.
     const addable =
-      relativePath === TYPED_CLIENT_PATH ||
+      relativePath === clientPath ||
       (!localComponentExists && relativePath in localComponentTemplates)
     if (existing === undefined) missing += addable ? 0 : 1
     else if (existing !== contents) conflicts.push(relativePath)
@@ -367,7 +386,7 @@ async function inspectFiles(
     )
   }
   throw new Error(
-    `initializer found conflicting files and wrote nothing: ${conflicts.join(', ')}. Move or merge them manually, then rerun.`,
+    `initializer found conflicting files and wrote nothing: ${conflicts.join(', ')}. Move your files away, run auth init again, then copy your code into the new files.`,
   )
 }
 
@@ -436,18 +455,32 @@ function resolveLocalProxySecret(root: string, dependencies: InitDependencies): 
 
 /**
  * `convex dev` uploads the new files while this command goes on. Until it is done, the auth
- * functions do not exist, and setting a variable can fail with a write conflict.
+ * functions do not exist, and setting a variable can fail with a write conflict. A function that
+ * ran and failed is a real error: it is not tried again.
  */
 async function runWhileUploading(
   args: readonly string[],
   input: string | undefined,
   dependencies: InitDependencies,
 ): Promise<number> {
-  let status = await dependencies.runConvex(args, input)
-  if (status !== 0) dependencies.log('Waiting for `pnpm dev` to upload the auth files.')
-  for (let retry = 0; status !== 0 && retry < UPLOAD_RETRIES; retry += 1) {
-    await dependencies.wait(UPLOAD_RETRY_MS)
-    status = await dependencies.runConvex(args, input)
+  let error = ''
+  const attempt = () =>
+    dependencies.runConvex(args, input, (output) => {
+      error = output
+    })
+  const mayStillUpload = () =>
+    !error.includes('Failed to run function') || error.includes('Could not find function')
+  let status = await attempt()
+  if (status !== 0 && mayStillUpload()) {
+    dependencies.log('Waiting for Convex to upload the auth files. Keep the dev server running.')
+    for (let retry = 0; status !== 0 && mayStillUpload() && retry < UPLOAD_RETRIES; retry += 1) {
+      await dependencies.wait(UPLOAD_RETRY_MS)
+      status = await attempt()
+    }
+  }
+  if (status !== 0 && error.trim()) {
+    // The input can be a secret, so it never reaches the terminal, whatever Convex prints.
+    dependencies.log(`Convex reports:\n${input ? error.replaceAll(input, '***') : error}`.trim())
   }
   return status
 }
@@ -518,7 +551,7 @@ async function provisionDevelopment(root: string, dependencies: InitDependencies
   )
   if (ensured !== 0) {
     throw new Error(
-      `development provisioning stopped after: ${completed.join(', ') || 'no external steps'}. Signing-key provisioning failed; wait until \`pnpm dev\` shows "Convex functions ready!", then rerun auth init to continue.`,
+      `development provisioning stopped after: ${completed.join(', ') || 'no external steps'}. Signing-key provisioning failed; fix the error that Convex reports, wait until \`pnpm dev\` shows "Convex functions ready!", then rerun auth init to continue.`,
     )
   }
   completed.push('signing key')
@@ -538,7 +571,8 @@ export async function runInitCommand(
         '  --sign-in <method>   password or email-codes, for a new convex/auth.ts. Default: password.',
         '  --local-component    Write the auth component to convex/betterAuth. Only for plugins that',
         '                       add tables: organizations, two-factor, guests.',
-        '  --typed-client       Also write app/convex-auth.ts. Email codes always write it.',
+        '  --typed-client       Also write convex-auth.ts in the Nuxt source folder, usually app/.',
+        '                       Email codes always write it.',
         '  --yes, -y            Accept every step without asking (for scripts and CI).',
         '  --site-url <origin>  Development site URL. Default: http://localhost:3000.',
       ].join('\n'),
@@ -597,7 +631,10 @@ async function initialize(
   const files = await inspectFiles(root, parsed, localComponentExists, dependencies)
   showPlan(root, files, dependencies.log)
   if (files.some((file) => !file.exists)) {
-    if (!(await dependencies.confirm('Write these development files?'))) return 0
+    if (!(await dependencies.confirm('Write these development files?'))) {
+      dependencies.log('Stopped. No files were written. To run without questions, add --yes.')
+      return 0
+    }
     await writeMissing(files)
   }
   if (localComponentExists || parsed.localComponent) {
@@ -626,6 +663,9 @@ async function initialize(
       `Provision development secrets and the first signing key in ${authorityLabel}?`,
     ))
   ) {
+    dependencies.log(
+      'Stopped. The secrets and the signing key are not set. Run auth init again to continue, or add --yes to run without questions.',
+    )
     return 0
   }
   await provisionDevelopment(root, dependencies)

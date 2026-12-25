@@ -74,6 +74,8 @@ describe.sequential('better-convex-nuxt auth init', () => {
     previousCwd = process.cwd()
     root = await mkdtemp(join(tmpdir(), 'better-convex-init-'))
     process.chdir(root)
+    await mkdir(join(root, 'app'))
+    await writeFile(join(root, 'app/app.vue'), '<template><NuxtPage /></template>\n')
   })
 
   afterEach(async () => {
@@ -135,6 +137,23 @@ describe.sequential('better-convex-nuxt auth init', () => {
     for (const file of ['convex/auth.ts', 'app/convex-auth.ts', 'convex/http.ts']) {
       expect(await read(file), file).toBe(await readFile(join(starter, file), 'utf8'))
     }
+  })
+
+  // Catches a new app/ folder that becomes Nuxt's source folder and hides the pages of the app.
+  it.each([
+    ['its pages in the root', '', 'convex-auth.ts'],
+    ['its own srcDir', "export default { srcDir: 'client' }\n", 'client/convex-auth.ts'],
+  ])('writes the auth client where Nuxt reads it, for an app with %s', async (_, config, path) => {
+    await rm(join(root, 'app'), { recursive: true })
+    await mkdir(join(root, 'pages'))
+    if (config) await writeFile(join(root, 'nuxt.config.mjs'), config)
+
+    await expect(
+      runInitCommand(['--sign-in', 'email-codes'], createHarness([true, true]).dependencies),
+    ).resolves.toBe(0)
+
+    expect(await read(path)).toContain('emailOTPClient')
+    await expectMissing('app/convex-auth.ts')
   })
 
   it('writes nothing for an unknown sign-in method', async () => {
@@ -448,6 +467,24 @@ describe.sequential('better-convex-nuxt auth init', () => {
     await expect(
       runInitCommand([], { ...harness.dependencies, confirm: async () => true }),
     ).rejects.toThrow('Convex functions ready!')
+  })
+
+  // Catches a wait of 20 seconds that ends with advice about the upload, for a bad secret.
+  it('shows the error of a function that ran and failed, and does not try it again', async () => {
+    const harness = createHarness()
+    const runConvex = harness.dependencies.runConvex
+    let runs = 0
+    harness.dependencies.runConvex = async (args, input, onError) => {
+      if (args[0] !== 'run') return await runConvex(args, input)
+      runs += 1
+      onError?.('Failed to run function "auth:ensureSigningKey":\nError: AUTH_CONFIG_INVALID')
+      return 1
+    }
+
+    await expect(runInitCommand([], harness.dependencies)).rejects.toThrow('Signing-key')
+
+    expect(runs).toBe(1)
+    expect(harness.logs.at(-1)).toContain('AUTH_CONFIG_INVALID')
   })
 
   it('runs without questions with --yes and takes the site URL from --site-url', async () => {
