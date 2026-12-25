@@ -1,39 +1,39 @@
-// Copies the rendered docs site into every published package as dist/agent/,
-// exported as `<package>/agent-docs`. Coding agents in consuming projects then
-// read documentation that matches the installed version. Run after the docs build.
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+// Writes the docs pages into every published package as dist/agent/, exported as
+// `<package>/agent-docs`. Coding agents in consuming projects then read documentation that
+// matches the installed version.
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 
-const source = 'docs/.output/public/raw'
 const content = 'docs/content/docs'
-if (!existsSync(source)) throw new Error(`${source} is missing. Run pnpm docs:build first.`)
+const site = JSON.parse(readFileSync('docs/site.json', 'utf8')).url
 
-// Docs routes in navigation order: content files sorted by their numeric prefixes.
-const stripOrder = (segment) => segment.replace(/^\d+\./, '')
-const routeOrder = readdirSync(content, { recursive: true })
-  .map((file) => file.split('\\').join('/'))
-  .filter((file) => file.endsWith('.md'))
+// A page keeps the path in the packages that it had before the docs were flat: its first
+// `$redirectFrom`. A page without one is `/docs/<name>`. The numbers in the file names set the order.
+const field = (text, name) => new RegExp(`^${name}: *["']?(.*?)["']? *$`, 'm').exec(text)?.[1]
+const pages = readdirSync(content)
+  .filter((name) => name.endsWith('.md'))
   .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
-  .map((file) => {
-    const route = file.replace(/\.md$/, '').split('/').map(stripOrder).join('/')
-    return route === 'index' ? '/docs' : `/docs/${route}`
+  .map((name) => {
+    const [, matter, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(
+      readFileSync(join(content, name), 'utf8'),
+    )
+    const address = `/docs/${name.replace(/^\d+\.|\.md$/g, '')}`
+    const route =
+      address === '/docs/documentation'
+        ? '/docs'
+        : (/^\$redirectFrom:\n {2}- (\S+)$/m.exec(matter)?.[1] ?? address)
+    return {
+      address,
+      route,
+      file: `${route.slice(1)}.md`,
+      title: field(matter, 'title'),
+      description: field(matter, 'description'),
+      // Markers for tools, such as `<!-- BEGIN:consumer-onboarding -->`, are not for readers.
+      body: body.replace(/^<!-- (?:BEGIN|END):.*-->\n+/gm, '').trim(),
+    }
   })
-
-const field = (text, name) => new RegExp(`^${name}:\\s*["']?(.*?)["']?\\s*$`, 'm').exec(text)?.[1]
-const pages = readdirSync(source, { recursive: true })
-  .map((file) => file.split('\\').join('/'))
-  .filter((file) => file.endsWith('.md'))
-  .map((file) => {
-    const text = readFileSync(join(source, file), 'utf8')
-    return { file, text, title: field(text, 'title') ?? file, route: field(text, 'route') }
-  })
-if (!pages.length) throw new Error(`${source} contains no Markdown pages.`)
-const position = (page) => {
-  if (page.route === '/docs') return -1
-  const index = routeOrder.indexOf(page.route)
-  return index === -1 ? routeOrder.length : index
-}
-pages.sort((a, b) => position(a) - position(b) || a.file.localeCompare(b.file))
+// The page that leads to the others comes first.
+pages.sort((a, b) => Number(b.route === '/docs') - Number(a.route === '/docs'))
 
 const byRoute = new Map(pages.map((page) => [page.route, page]))
 const pageLink = (route) => {
@@ -42,14 +42,36 @@ const pageLink = (route) => {
   return `[${page.title}](./pages/${page.file})`
 }
 
-// The rendered pages link to `/raw/<path>.md` on the docs site. Inside the
-// package, rewrite those links so they resolve relative to each page.
+// Inside the package, the links between pages are relative to each page.
+const byAddress = new Map(pages.map((page) => [page.address, page]))
 const localLinks = (page) =>
-  page.text.replace(/\]\(\/raw\/([^)#\s]+\.md)(#[^)\s]*)?\)/g, (match, target, anchor = '') => {
-    if (!existsSync(join(source, target))) return match
-    const link = relative(dirname(page.file), target).split('\\').join('/')
+  page.body.replace(/\]\((\/docs\/[^)#\s]+)(#[^)\s]*)?\)/g, (_, address, anchor = '') => {
+    const target = byAddress.get(address)
+    if (!target) throw new Error(`${page.address} links to a missing page: ${address}`)
+    const link = relative(dirname(page.file), target.file).split('\\').join('/')
     return `](${link.startsWith('.') ? link : `./${link}`}${anchor})`
   })
+
+const pageText = (page) =>
+  [
+    '---',
+    `title: ${JSON.stringify(page.title)}`,
+    `description: ${JSON.stringify(page.description)}`,
+    `url: "${site}${page.route}"`,
+    `route: "${page.route}"`,
+    'locale: "en"',
+    'section: "Documentation"',
+    'collection: "docs"',
+    'source: "ginko-content"',
+    '---',
+    '',
+    `# ${page.title}`,
+    '',
+    `> ${page.description}`,
+    '',
+    localLinks(page),
+    '',
+  ].join('\n')
 
 const startHere = [
   [
@@ -193,15 +215,17 @@ const focus = {
   },
 }
 
+// The folder of the page. A page without one belongs to the section before it.
 const sectionName = (route) => {
-  const segment = route.split('/')[2]
-  if (!segment) return 'Overview'
-  return segment.charAt(0).toUpperCase() + segment.slice(1).replaceAll('-', ' ')
+  const [, , folder, name] = route.split('/')
+  if (!folder) return 'Overview'
+  if (!name) return section
+  return folder.charAt(0).toUpperCase() + folder.slice(1).replaceAll('-', ' ')
 }
 const index = []
 let section
 for (const page of pages) {
-  const name = sectionName(page.route ?? '')
+  const name = sectionName(page.route)
   if (name !== section) {
     section = name
     index.push('', `### ${name}`, '')
@@ -243,12 +267,10 @@ for (const directory of directories) {
   if (pkg.private) continue
   const output = join(directory, 'dist', 'agent')
   rmSync(output, { recursive: true, force: true })
-  cpSync(source, join(output, 'pages'), { recursive: true })
   for (const page of pages) {
-    const text = localLinks(page)
-    const broken = /\]\(\/raw\/[^)]*\)/.exec(text)
-    if (broken) throw new Error(`${page.file} links to a missing page: ${broken[0]}`)
-    writeFileSync(join(output, 'pages', page.file), text)
+    const file = join(output, 'pages', page.file)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, pageText(page))
   }
   writeFileSync(join(output, 'AGENTS.md'), entryPage(pkg))
 }

@@ -671,7 +671,7 @@ always `owner`; `roleOf` ignores membership status (killed through `leaks`);
 no approval for archive; approvers include member and viewer; `mcp:read`
 unlocks `projects.archive`. They then run on every PR instead of once by hand.
 
-`docs/content/docs/3.build/8.functions/5.testing.md`: show the shape of each
+`docs/content/docs/3825.test-your-app.md`: show the shape of each
 test and link the starter file instead of repeating 120 lines of it; add the
 agent surface snapshot, the approvers table and the leak table; fix the timer
 advice to fake `setTimeout` and `clearTimeout`; replace the `anyApi` tool call

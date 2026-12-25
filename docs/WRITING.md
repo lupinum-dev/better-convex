@@ -79,6 +79,13 @@ license information.
 - Put `title` and `description` in frontmatter.
 - Do not add a body-level `#` heading.
 - Organize pages by reader intent.
+- Keep the pages flat in `docs/content/docs`. The number in the file name sets the
+  order; leave gaps, so a new page does not rename others.
+- Start a tab of the side menu with `tab` and a group with `section` in the
+  frontmatter of its first page.
+- Link to a page by its address: `[Queries](/docs/queries)`.
+- When a page moves, add its old address to `$redirectFrom`. Keep the first
+  entry: the agent docs in the packages use it as the path of the page.
 - Label code fences with a language and file path when applicable.
 - Show one concept in each example.
 - Put a security constraint before the affected action.

@@ -6,8 +6,8 @@ import schema from './rules/schema'
 
 // One table per guarantee, one row per way into the same internal mutation (`guardInternal`,
 // action `projects.guard`: owner only, 2 a minute, audited). A rule built on one door and
-// forgotten on another turns a cell red. Contract: docs/content/docs/3.build/8.functions/
-// 8.limits-and-audit.md (limits, audit) and 3.row-rules.md (row rules).
+// forgotten on another turns a cell red. Contract: docs/content/docs/
+// 3840.limits-and-audit.md (limits, audit) and 3815.row-rules.md (row rules).
 const modules = import.meta.glob(['./limits/*.ts', './limits/_generated/*.ts'])
 const fn = (name: string) => makeFunctionReference<any>(`ops:${name}`)
 

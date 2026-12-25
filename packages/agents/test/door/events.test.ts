@@ -1,5 +1,5 @@
 // The call event of every function an agent reaches, with `defineFunctions({ observe: true })`.
-// Contract: docs/content/docs/3.build/8.functions (observe), internal/observability/plan.md.
+// Contract: docs/content/docs/3840.limits-and-audit.md (observe), internal/observability/plan.md.
 import { callTool } from '@lupinum/better-convex-agents/test'
 import { grantMcp } from '@lupinum/better-convex-nuxt/better-auth/test'
 import { expect, test } from 'vitest'

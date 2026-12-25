@@ -23,18 +23,17 @@ import { beforeAll, describe, expect, it } from 'vitest'
  */
 const root = process.cwd()
 const read = (path: string) => readFileSync(join(root, path), 'utf8')
-const functionsPage = (name: string) => read(`docs/content/docs/3.build/8.functions/${name}.md`)
-const agentsPage = (name: string) => read(`docs/content/docs/3.build/7.agents/${name}.md`)
-const startHere = functionsPage('1.start-here')
+const page = (name: string) => read(`docs/content/docs/${name}.md`)
+const startHere = page('3805.functions-start-here')
 /** The example app the later pages build on: the start page with the full schema, rules and policy. */
-const exampleApp = [startHere, functionsPage('3.row-rules'), functionsPage('2.policy-and-roles')]
+const exampleApp = [startHere, page('3815.row-rules'), page('3810.policy-and-roles')]
 const pages = {
-  guide: read('docs/content/docs/3.build/7.agents/4.mcp.md'),
+  guide: read('docs/content/docs/3720.mcp.md'),
   readme: read('packages/agents/README.md'),
-  recipe: read('docs/content/docs/3.build/7.agents/5.mcp-application.md'),
-  connect: read('docs/content/docs/3.build/7.agents/6.connect-chatgpt-and-claude.md'),
-  apps: read('docs/content/docs/3.build/7.agents/7.mcp-apps.md'),
-  upgrade: read('docs/content/docs/6.operations/7.upgrade-to-1-0.md'),
+  recipe: read('docs/content/docs/3725.mcp-application.md'),
+  connect: read('docs/content/docs/3730.connect-chatgpt-and-claude.md'),
+  apps: read('docs/content/docs/3735.mcp-apps.md'),
+  upgrade: read('docs/content/docs/6035.upgrade-to-1-0.md'),
 }
 const upgradeMcpSection = pages.upgrade.slice(
   pages.upgrade.search(/^## \d+\. Update the MCP server$/m),
@@ -223,7 +222,7 @@ type VirtualProject = Readonly<Record<string, string>>
  * stay those files, and they compile together with the starter's modules and generated types.
  */
 const starterRoot = 'starters/mcp-oauth-agent'
-const testingPage = functionsPage('5.testing')
+const testingPage = page('3825.test-your-app')
 const starterProject: VirtualProject = {
   'vitest.config.ts': read(`${starterRoot}/vitest.config.ts`),
   ...Object.fromEntries(
@@ -284,17 +283,13 @@ const samples: Record<string, VirtualProject> = {
   'functions-readme': appProject(startHere, read('packages/functions/README.md')),
   starter: starterProject,
   'example-app': appProject(...exampleApp),
-  'internal-operations': appProject(...exampleApp, functionsPage('4.internal-operations')),
+  'internal-operations': appProject(...exampleApp, page('3820.internal-operations')),
   testing: {
-    ...appProject(...exampleApp, functionsPage('4.internal-operations')),
+    ...appProject(...exampleApp, page('3820.internal-operations')),
     ...testingSamples,
   },
-  'tools-and-approvals': appProject(...exampleApp, agentsPage('1.tools-and-approvals')),
-  'mcp-door': appProject(
-    ...exampleApp,
-    agentsPage('1.tools-and-approvals'),
-    agentsPage('2.mcp-door'),
-  ),
+  'tools-and-approvals': appProject(...exampleApp, page('3705.tools-and-approvals')),
+  'mcp-door': appProject(...exampleApp, page('3705.tools-and-approvals'), page('3710.mcp-door')),
   upgrade: {
     ...generated,
     'convex/schema.ts': recipeSchema,

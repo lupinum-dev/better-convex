@@ -27,4 +27,4 @@ Where the rest lives:
   `11-vercel` are the runs on the packed packages.
 - Decisions with lasting effect: `internals/decisions.md` D31–D36.
 - What app developers should know: the docs under
-  `docs/content/docs/3.build/8.functions` and `3.build/7.agents`.
+  `docs/content/docs/`: `38*.md` (operations and policy) and `37*.md` (agents).

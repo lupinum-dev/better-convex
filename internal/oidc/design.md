@@ -343,7 +343,7 @@ await client.linkSocial({ provider: 'oidc', callbackURL: '/settings' })
 `disableRedirect` is a body field of sign-out (F36). With it, BA returns the IdP URL and sends no
 `Location` header. Without it, BA's default `redirectPlugin` starts the navigation itself, and the
 documented `await navigateTo('/')` races it
-(`docs/content/docs/3.build/3.authentication/4.sign-in-and-sign-out.md:99-104`). S6b checks only
+(`docs/content/docs/3320.sign-in-and-sign-out.md:99-104`). S6b checks only
 that the `better-auth/vue` client type accepts the call shape above.
 
 ## 3. Provider construction
@@ -1917,7 +1917,7 @@ All docs follow `docs/WRITING.md`: Controlled English, task first, no "why the d
 and the approved terms: Session, Convex session token, OAuth access token. Use "identity provider"
 on first use, then "IdP".
 
-### 8.1 New page: `docs/content/docs/3.build/3.authentication/17.company-sign-in.md`
+### 8.1 New page: `docs/content/docs/3385.company-sign-in.md`
 
 Frontmatter:
 
@@ -2037,7 +2037,7 @@ Sections:
 - `1.overview.md`, line 51: add "Company identity provider (OIDC)" to the sign-in methods, with a link.
 - `13.better-auth-plugin-support.md`, lines 25-29: name `oidc` with the core options, not as a
   plugin. Note that `genericOAuth` stays rejected.
-- `docs/content/docs/1.overview/3.limitations.md`: add a section "Company sign-in supports one OIDC
+- `docs/content/docs/1015.limitations.md`: add a section "Company sign-in supports one OIDC
   provider". It lists:
   - one IdP;
   - no SAML;
@@ -2056,7 +2056,7 @@ Sections:
   - the liveness check needs refresh tokens, and on IdPs whose refresh tokens outlive the IdP
     session it does not catch an IdP sign-out;
   - with `session.cookieCache`, BA's own endpoints accept a logged-out session for up to `maxAge`.
-- `docs/content/docs/6.operations/6.security-model.md`:
+- `docs/content/docs/6030.security-model.md`:
   - under "Trust boundaries", add one paragraph "Company identity provider": what it may decide
     (who signs in, when sessions end), and what it never decides (authorization in Convex);
   - under "Operator responsibilities", add: exact redirect and post-logout URIs with no wildcards,

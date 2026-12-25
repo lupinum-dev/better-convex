@@ -41,7 +41,7 @@ const docs = markdownFiles(docsRoot).map((path) => {
 // The tutorial builds one app page by page, so a later page may read the claims an earlier one added.
 let tutorialShowsClaims = false
 for (const page of docs
-  .filter(({ path }) => path.startsWith('docs/content/docs/2.get-started/'))
+  .filter(({ path }) => /^docs\/content\/docs\/20\d\d\./.test(path))
   .sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }))) {
   tutorialShowsClaims ||= page.showsSessionClaims
   page.showsSessionClaims = tutorialShowsClaims
@@ -81,10 +81,7 @@ describe('session-token user samples', () => {
   })
 
   it('states in the Nitro user reference that profile fields depend on defineSessionClaims', () => {
-    const reference = readFileSync(
-      join(repoRoot, 'docs/content/docs/7.reference/3.server-api.md'),
-      'utf8',
-    )
+    const reference = readFileSync(join(repoRoot, 'docs/content/docs/7010.server-api.md'), 'utf8')
     const start = reference.indexOf('### `getConvexUser`')
     const end = reference.indexOf('### `toConvexH3Error`')
     expect(start).toBeGreaterThan(-1)

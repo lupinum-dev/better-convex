@@ -4,15 +4,15 @@ import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 
 const root = resolve(import.meta.dirname, '../..')
-const pagesDirectory = join(root, 'docs/content/docs/2.get-started')
+const pagesDirectory = join(root, 'docs/content/docs')
 const starter = join(root, 'starters/tutorial')
 // The tutorial pages in reading order. Each later page may replace a file an earlier one wrote.
 const pages = [
-  '2.installation.md',
-  '3.first-realtime-page.md',
-  '4.complete-and-delete.md',
-  '5.add-authentication.md',
-  '6.protect-data.md',
+  '2010.installation.md',
+  '2015.first-realtime-page.md',
+  '2020.complete-and-delete.md',
+  '2025.add-authentication.md',
+  '2030.protect-data.md',
 ]
 // Shown as an excerpt or written by a tool, so not compared whole.
 const excerpts = new Set(['package.json'])

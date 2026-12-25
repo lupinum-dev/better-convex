@@ -215,7 +215,7 @@ Findings:
   duplicate events after a write conflict.
 - Rechecked on dev (test branch 1010d6b, functions from a tarball of 6c9e46386): the billing job now
   writes 8 `processContract` events in 8 requests (was 10), all under one trace.
-- Layer 4 (2026-11-11): `docs/content/docs/6.operations/9.log-streams.md`. PostHog Logs search: the
+- Layer 4 (2026-11-11): `docs/content/docs/6045.log-streams.md`. PostHog Logs search: the
   Message filter (`contains`, case-insensitive substring; `matches regex`, RE2) runs on the body,
   which is Convex's record as JSON; our event sits in it with `\"` quotes, so search words and IDs,
   not JSON fragments. PostHog's "JSON parse log attribute" parses a JSON object or a JSON string
