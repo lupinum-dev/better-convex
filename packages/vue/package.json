@@ -61,7 +61,7 @@
     "zod": "4.6.7"
   },
   "peerDependencies": {
-    "convex": ">=1.46.0 <2",
+    "convex": ">=1.48.0 <2",
     "vue": ">=3.5.0 <4"
   },
   "engines": {

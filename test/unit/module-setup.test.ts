@@ -126,6 +126,22 @@ beforeEach(() => {
   kit.typeTemplates.length = 0
 })
 
+describe('module compatibility', () => {
+  // Nuxt disables a module outside its range with only a warning: a narrower range would remove
+  // Convex and its auth from an app that updates this package but not Nuxt (D82).
+  it.each(['4.6.0', '4.6.3'])('stays enabled on Nuxt %s', async (version) => {
+    const { checkNuxtCompatibility } =
+      await vi.importActual<typeof import('@nuxt/kit')>('@nuxt/kit')
+    const { meta } = convexModule as unknown as {
+      meta: { compatibility: Parameters<typeof checkNuxtCompatibility>[0] }
+    }
+    const nuxt = { _version: version, callHook: async () => {} } as unknown as Parameters<
+      typeof checkNuxtCompatibility
+    >[1]
+    expect([...(await checkNuxtCompatibility(meta.compatibility, nuxt))]).toEqual([])
+  })
+})
+
 describe('module type templates', () => {
   it('registers every auth-enabled declaration as a referenced type template', async () => {
     const nuxt = await setup({ auth: { origin: 'http://localhost:3000' } })

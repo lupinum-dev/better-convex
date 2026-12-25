@@ -50,7 +50,7 @@
   "peerDependencies": {
     "@lupinum/better-convex-functions": "workspace:*",
     "@modelcontextprotocol/server": "2.3.1",
-    "convex": ">=1.46.0 <2"
+    "convex": ">=1.48.0 <2"
   },
   "peerDependenciesMeta": {
     "@modelcontextprotocol/server": {
