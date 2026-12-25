@@ -44,7 +44,8 @@ export const agentCallerValidator = v.union(
       userId: v.string(),
       clientId: v.string(),
       scopes: v.array(v.string()),
-      sessionId: v.string(),
+      // Always set today. Optional so that approvals stored by the next major stay readable after a way back.
+      sessionId: v.optional(v.string()),
       grantId: v.string(),
       issuer: v.string(),
       resource: v.string(),

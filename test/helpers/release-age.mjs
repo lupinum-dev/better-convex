@@ -1,7 +1,8 @@
 // The dependency quarantine for the scratch pnpm workspaces that the packed and
-// integration checks write. It repeats the root `minimumReleaseAgeExclude` list,
-// so an urgent exact-version exception (see the Lupinum OSS handbook) is made
-// once, in the root `pnpm-workspace.yaml`, and every scratch install honours it.
+// integration checks write. It repeats the root `minimumReleaseAgeExclude` list
+// (`@lupinum/*`), so an urgent exact-version exception (see the Lupinum OSS
+// handbook) is made once, in the root `pnpm-workspace.yaml`, and every scratch
+// install honours it.
 import { readFileSync } from 'node:fs'
 
 // A Windows checkout may have CRLF line endings.
