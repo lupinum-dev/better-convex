@@ -16,6 +16,7 @@
     "test/fixtures/auth-client-typing",
     "test/fixtures/missing-convex-api",
     "test/fixtures/auth-disabled",
+    "test/fixtures/agent-consent",
     "test/fixtures/auth-upgrade",
     "test/fixtures/auth-security-plugins",
     "test/fixtures/better-auth-local-component",

@@ -78,6 +78,7 @@ Serve them to MCP hosts from `convex/http.ts`. `auth` is the Better Convex auth 
 ```ts
 // convex/http.ts
 const mcp = createMcpServer(auth, { name: 'Projects', agents })
+registerMcpRoutes(http, mcp)
 ```
 
 `starters/mcp-oauth-agent` in the repository is the complete example, with login, consent and
@@ -219,6 +220,7 @@ documentation. Read the package README and its TypeScript types instead.
 | ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `defineTools`                   | `.`     | Tools, approvals, activity and housekeeping from the operations that have a `tool` field.                                                                                                            |
 | `createMcpServer`               | `/mcp`  | The MCP door: an HTTP action that publishes the tools of `defineTools` to MCP hosts.                                                                                                                 |
+| `registerMcpRoutes`             | `/mcp`  | Registers `/mcp` and its OAuth discovery document on the Convex HTTP router.                                                                                                                         |
 | `handleMcpRequest`              | `/mcp`  | Handles one MCP HTTP request. Options: `serverInfo`, `resource`, `authorization`, `configureServer`, and optional `requestState`, `exposeErrorCodes`, and `onToolError`.                             |
 | `projectMcpToolError`           | `/mcp`  | Turns an exposed `ConvexError` into a tool error result. Returns `undefined` for any other error.                                                                                                    |
 | `McpUnsupportedCapabilityError` | `/mcp`  | Thrown when the server offers a capability other than tools and resources.                                                                                                                           |
