@@ -39,9 +39,9 @@ code and its entry together when the removal condition is met.
 ## Convex transpile entry (Nuxt 4.6 regression)
 
 - **Code:** `nuxt.options.build.transpile.push('convex')` in `src/module.ts`.
-- **Why:** Nuxt 4.6.0 and 4.6.1 with nitropack 2.13.4 inline `convex/browser`
-  into the server build with a broken import path, so SSR pages that load
-  Convex answer 500. The regression came with nuxt/nuxt#36309.
+- **Why:** Nuxt 4.6 with nitropack 2.13.4 (still in 4.6.4, checked 2026-12-25)
+  inlines `convex/browser` into the server build with a broken import path, so
+  SSR pages that load Convex answer 500. The regression came with nuxt/nuxt#36309.
 - **Introduced:** 2026-10-14.
 - **Dependents:** none; in dev the browser loads `convex` unbundled while the
   entry exists.
