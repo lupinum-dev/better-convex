@@ -1,11 +1,17 @@
 /// <reference types="vite/client" />
 
 import { convexTest } from 'convex-test'
-import { componentsGeneric } from 'convex/server'
+import { componentsGeneric, defineSchema, defineTable } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { defineAuthAdapterFunctions } from '../../src/runtime/convex-auth/adapter/define-functions'
+import {
+  fingerprintAuthSchemaModels,
+  type AuthSchemaMetadata,
+} from '../../src/runtime/convex-auth/adapter/metadata'
 import type { ComponentApi } from '../../src/runtime/convex-auth/component/_generated/component'
-import authSchema from '../../src/runtime/convex-auth/component/schema'
+import authSchema, { tables } from '../../src/runtime/convex-auth/component/schema'
+import authSchemaMetadata from '../../src/runtime/convex-auth/component/schemaMetadata'
 import { queryOAuthLiveGrant } from '../../src/runtime/convex-auth/oauth-live-access'
 import rootSchema from '../fixtures/auth-relationships-root/convex/schema'
 
@@ -29,6 +35,36 @@ const access = Object.freeze({
 function initTest() {
   const test = convexTest(rootSchema, rootModules)
   test.registerComponent('relationshipAuth', authSchema, authModules)
+  return test
+}
+
+/** A local component whose schema was generated before the refresh `expiresAt` index existed. */
+function initTestWithoutExpiryIndex() {
+  const { models } = structuredClone(authSchemaMetadata) as unknown as {
+    models: Record<string, AuthSchemaMetadata['models'][string]>
+  }
+  const indexes = models.oauthRefreshToken!.indexes.filter(
+    (index) => index.descriptor !== 'expiresAt',
+  )
+  models.oauthRefreshToken = { ...models.oauthRefreshToken!, indexes }
+  let table = defineTable(tables.oauthRefreshToken.validator.fields) as unknown as {
+    index(name: string, fields: string[]): typeof table
+  }
+  for (const index of indexes) table = table.index(index.descriptor, [...index.fields])
+  const schema = defineSchema({
+    ...tables,
+    oauthRefreshToken: table as unknown as typeof tables.oauthRefreshToken,
+  })
+  const metadata = { fingerprint: fingerprintAuthSchemaModels(models), models }
+  Object.defineProperty(schema, '__betterConvexNuxtAuthSchemaFingerprint', {
+    value: metadata.fingerprint,
+  })
+  const adapterPath = Object.keys(authModules).find((path) => path.endsWith('/adapter.ts'))!
+  const test = convexTest(rootSchema, rootModules)
+  test.registerComponent('relationshipAuth', schema, {
+    ...authModules,
+    [adapterPath]: async () => defineAuthAdapterFunctions({ schema, metadata }),
+  })
   return test
 }
 
@@ -240,6 +276,19 @@ describe('canonical OAuth refresh protection', () => {
     })
     const next = await findRefresh(test, 'refresh-2')
     expect(next?.expiresAt).toBe(now + 60000)
+  })
+
+  it('keeps renewing on a local component generated without the expiry index', async () => {
+    const test = initTestWithoutExpiryIndex()
+    await createLiveGrant(test)
+    await createRow(test, 'oauthRefreshToken', refresh())
+    await rotate(test)
+    await test.mutation(auth.create, {
+      model: 'oauthRefreshToken',
+      data: refresh('refresh-2'),
+      oauthRefreshParentId: 'refresh-1',
+    })
+    expect(await findRefresh(test, 'refresh-2')).not.toBeNull()
   })
 
   it('admits one concurrent rotation and rejects the other', async () => {

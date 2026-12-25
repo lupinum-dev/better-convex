@@ -32,6 +32,7 @@ import {
 import { oauthLiveAccessArgs, readOAuthLiveGrant } from '../oauth-live-access'
 import {
   admitOAuthRefresh,
+  deleteExpiredOAuthRefreshRows,
   equalityRange,
   prepareOAuthRefreshCreate,
   revokeOAuthRefreshConsent,
@@ -128,6 +129,14 @@ const expireVerificationReference = makeFunctionReference<
   { storageId: GenericId<'verification'> },
   null
 >('adapter:expireVerification')
+
+// Expired refresh rows go through deleteMany, not a function of their own: a
+// local component lists its exports by hand and would lack a new one.
+const deleteManyReference = makeFunctionReference<
+  'mutation',
+  { model: string; where: AuthWhere[] },
+  number
+>('adapter:deleteMany')
 
 export interface DefineAuthAdapterFunctionsOptions<Schema extends SchemaDefinition<any, any>> {
   schema: Schema
@@ -391,6 +400,11 @@ export function defineAuthAdapterFunctions<Schema extends SchemaDefinition<any, 
   const hasOAuthGrantModels = oauthGrantModels.every((model) =>
     Object.hasOwn(metadata.models, model),
   )
+  // A local component generated before 1.4 has no such index and must keep
+  // renewing; it deletes nothing until the app regenerates its auth schema.
+  const canDeleteExpiredRefreshRows =
+    metadata.models.oauthRefreshToken?.indexes.some((index) => index.descriptor === 'expiresAt') ===
+    true
   const assertOwnedFieldsUntouched = (model: string, patch: Record<string, unknown>) => {
     if (generationAuthority) assertSessionGenerationUpdate(model, patch, generationAuthority)
   }
@@ -559,6 +573,14 @@ export function defineAuthAdapterFunctions<Schema extends SchemaDefinition<any, 
         )
         if (args.model === 'oauthRefreshToken') {
           row = await prepareOAuthRefreshCreate(ctx, row, args.oauthRefreshParentId)
+          // Its own mutation, never this one: parallel renewals would all delete the
+          // same oldest rows, and a renewal lost to that write conflict has already
+          // used up its parent token, so the connection would end.
+          if (canDeleteExpiredRefreshRows)
+            await ctx.scheduler.runAfter(0, deleteManyReference, {
+              model: 'oauthRefreshToken',
+              where: [{ field: 'expiresAt', operator: 'lte', value: Date.now() }],
+            })
         } else if (args.oauthRefreshParentId !== undefined)
           throw new Error('AUTH_OAUTH_REFRESH_INVALID')
         await relationships.assertTargets(ctx, args.model, row)
@@ -818,7 +840,17 @@ export function defineAuthAdapterFunctions<Schema extends SchemaDefinition<any, 
             return rows.length
           }
         }
-        const codeFamily = args.where.length === 1 ? args.where[0] : undefined
+        const onlyClause = args.where.length === 1 ? args.where[0] : undefined
+        // The cleanup that each new refresh row schedules: one bounded batch.
+        if (
+          canDeleteExpiredRefreshRows &&
+          args.model === 'oauthRefreshToken' &&
+          onlyClause?.field === 'expiresAt' &&
+          onlyClause.operator === 'lte' &&
+          typeof onlyClause.value === 'number'
+        )
+          return await deleteExpiredOAuthRefreshRows(ctx, onlyClause.value)
+        const codeFamily = onlyClause
         if (
           args.model === 'oauthRefreshToken' &&
           codeFamily?.field === 'authorizationCodeId' &&

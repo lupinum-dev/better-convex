@@ -4,6 +4,7 @@ import type {
   GenericQueryCtx,
   IndexRange,
 } from 'convex/server'
+import type { GenericId } from 'convex/values'
 
 import { readAuthSessionAdmission } from './session-generation'
 
@@ -145,6 +146,29 @@ export async function prepareOAuthRefreshCreate(
       throw new Error('AUTH_OAUTH_REFRESH_INVALID')
   }
   return { ...row, expiresAt, bcnConsentId: admission.grantId }
+}
+
+const EXPIRED_REFRESH_BATCH = 32
+
+/**
+ * Deletes up to 32 refresh rows that had expired at `now`, of any user, oldest
+ * expiry first. Only expired rows: a used row must stay until then, because its
+ * return is the sign of theft that ends the connection. The provider refuses an
+ * expired token before it looks for reuse, and a successor never outlives its
+ * parent, so once a used row expires there is no connection left to protect.
+ * Reads and deletes at most 32 `oauthRefreshToken` rows; runs no delete triggers.
+ */
+export async function deleteExpiredOAuthRefreshRows(
+  ctx: GenericMutationCtx<GenericDataModel>,
+  now: number,
+): Promise<number> {
+  const expired = await ctx.db
+    .query('oauthRefreshToken')
+    // Without the lower bound the range would include rows without an expiry.
+    .withIndex('expiresAt', (q) => q.gt('expiresAt', null).lte('expiresAt', now))
+    .take(EXPIRED_REFRESH_BATCH)
+  for (const row of expired) await ctx.db.delete(row._id as GenericId<'oauthRefreshToken'>)
+  return expired.length
 }
 
 /** A provider family-reuse/revoke decision also revokes consent, denying outstanding JWTs. */
