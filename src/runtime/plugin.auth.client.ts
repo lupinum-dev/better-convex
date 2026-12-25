@@ -155,6 +155,9 @@ export function setupConvexBrowserRuntime(nuxtApp: NuxtApp): void {
   // Query values and SSR errors share their identity-partitioned payload keys.
   const purgeProtectedPayload = () => {
     purgeConvexIdentityPayloadKeys(nuxtApp)
+    // Nuxt read this element once, before this plugin ran. Its text still holds the user and the
+    // query results of the server render, also after sign-out without a page load.
+    document.querySelector(`script[data-nuxt-data="${nuxtApp._id}"]`)?.replaceChildren()
     clearNuxtData((key) => {
       const mode = readAuthMode(key)
       return mode === 'required' || mode === 'optional'
