@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@better-auth/oauth-provider": "1.7.31",
+    "@better-auth/oauth-provider": "1.7.32",
     "@lupinum/better-convex-nuxt": "workspace:*",
-    "better-auth": "1.7.31"
+    "better-auth": "1.7.32"
   },
   "peerDependencies": {
     "convex": "1.52.0"

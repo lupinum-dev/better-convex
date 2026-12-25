@@ -13,12 +13,12 @@
     "verify": "pnpm test && pnpm convex:codegen && pnpm typecheck && pnpm build"
   },
   "dependencies": {
-    "@better-auth/oauth-provider": "1.7.16",
+    "@better-auth/oauth-provider": "1.7.32",
     "@lupinum/better-convex-agents": "0.2.0",
     "@lupinum/better-convex-functions": "0.2.0",
     "@lupinum/better-convex-nuxt": "1.1.0",
     "@modelcontextprotocol/server": "2.3.1",
-    "better-auth": "1.7.16",
+    "better-auth": "1.7.32",
     "convex": "1.52.0",
     "nuxt": "4.6.4",
     "vue": "3.5.44"
