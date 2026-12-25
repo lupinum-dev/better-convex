@@ -3,7 +3,15 @@ import { refreshBetterConvexAuth } from '@lupinum/better-convex-vue/internal'
 import { createAuthClient } from 'better-auth/vue'
 import { computed, shallowRef } from 'vue'
 
-import { clearNuxtData, defineNuxtPlugin, useRuntimeConfig, useState, type NuxtApp } from '#app'
+import {
+  clearNuxtData,
+  defineNuxtPlugin,
+  navigateTo,
+  useRouter,
+  useRuntimeConfig,
+  useState,
+  type NuxtApp,
+} from '#app'
 import convexAuthClientDefinition from '#convex/auth-client'
 
 import { convexClientPlugin } from './auth-client/convex-client-plugin'
@@ -35,6 +43,7 @@ import {
 import { useConvexAuthErrorState } from './utils/auth-error-state'
 import { useConvexIdentityState } from './utils/auth-identity-state'
 import { useConvexAuthPendingState } from './utils/auth-pending-state'
+import { resolveRoutePolicy, type ConvexAuthPageMeta } from './utils/auth-route-protection'
 import { publishedConvexAuthStatus } from './utils/auth-status'
 import { purgeConvexIdentityPayloadKeys, readAuthMode } from './utils/convex-cache'
 import { MISSING_CONVEX_URL_MESSAGE } from './utils/convex-config'
@@ -195,7 +204,19 @@ export function setupConvexBrowserRuntime(nuxtApp: NuxtApp): void {
     publishAcceptedIdentity()
     publishCurrentSessionAcceptance()
   }
+  const authRoutes = convexConfig.auth.routes
+  // Until this setup ends, the first navigation has not checked the page yet and does so itself.
+  let started = false
+  // Runs the route middleware again for the open page, which sends the visitor to the sign-in page.
+  const leaveProtectedPage = () =>
+    nuxtApp.runWithContext(() => {
+      const { path, query, hash, meta } = useRouter().currentRoute.value
+      const pageMeta = (meta as { convexAuth?: ConvexAuthPageMeta }).convexAuth
+      if (resolveRoutePolicy(pageMeta, authRoutes) !== 'protected') return
+      return navigateTo({ path, query, hash, force: true }, { replace: true })
+    })
   publishAcceptedIdentity = () => {
+    const wasSignedIn = identity.value.status === 'authenticated'
     const snapshot = runtime.attachment.identity.snapshot()
     // Until the runtime settles, keep what is shown: the server-rendered
     // identity while hydrating, or the previous settled identity during a
@@ -222,6 +243,17 @@ export function setupConvexBrowserRuntime(nuxtApp: NuxtApp): void {
       authError.value = null
     }
     pendingState.value = false
+    // The session ended in another tab, on another device or by expiry. During a call of the
+    // application's own client, such as `signOut()`, the application decides where to go.
+    if (
+      started &&
+      wasSignedIn &&
+      identity.value.status === 'anonymous' &&
+      !authError.value &&
+      !synchronization?.hasOpenCall()
+    ) {
+      void leaveProtectedPage()
+    }
   }
   const stopProtectedPayloadObservation =
     runtime.attachment.identity.subscribe(reconcileProtectedPayload)
@@ -283,6 +315,7 @@ export function setupConvexBrowserRuntime(nuxtApp: NuxtApp): void {
     },
   }
   runtime.attachAuthController(controller)
+  started = true
   nuxtApp.vueApp.onUnmount(() => {
     stopProtectedPayloadObservation()
     runtime.dispose()
