@@ -32,6 +32,8 @@ const pages = readdirSync(content)
       body: body.replace(/^<!-- (?:BEGIN|END):.*-->\n+/gm, '').trim(),
     }
   })
+for (const { address, title, description } of pages)
+  if (!title || !description) throw new Error(`${address} needs a title and a description.`)
 // The page that leads to the others comes first.
 pages.sort((a, b) => Number(b.route === '/docs') - Number(a.route === '/docs'))
 
@@ -57,7 +59,7 @@ const pageText = (page) =>
     '---',
     `title: ${JSON.stringify(page.title)}`,
     `description: ${JSON.stringify(page.description)}`,
-    `url: "${site}${page.route}"`,
+    `url: "${site}${page.address}"`,
     `route: "${page.route}"`,
     'locale: "en"',
     'section: "Documentation"',
