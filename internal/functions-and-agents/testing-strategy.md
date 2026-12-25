@@ -99,7 +99,8 @@ assertion on a permission boundary is not allowed.
 ## Decisions in short
 
 1. Keep the current lanes. Add a committed mutation check (`pnpm test:mutants`)
-   that runs on every PR as one more parallel CI job, and add the three slices
+   that runs as one more parallel CI job (on `main` and the Version packages PR,
+   D81), and add the three slices
    plus the docs site as packed consumers in `test:starters`.
 2. Close the four surviving mutants now. Three guards of in-app agent steps and
    the `shown()` call in internal actions have no package test.
@@ -139,23 +140,24 @@ assertion on a permission boundary is not allowed.
 
 ### A1. Lanes
 
-| Lane         | Command                                                           | When                                                                            | Wall time (measured or estimated)                   | What it protects                                                                                                            |
-| ------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Fast         | `pnpm test` (10 vitest projects) + lint + tsc                     | every PR (CI `check`)                                                           | about 2.5 min; functions+agents alone 5.7 s         | S1–S18 logic in convex-test, cross-transaction interleavings, types (S2, S6, class 8), Nuxt/Vue/auth units, security suites |
-| Packed       | `pnpm test:packed`                                                | every PR (CI `build`)                                                           | existing                                            | tarball contents, export maps, `./test` loads without the MCP SDK, no test credentials in tarballs                          |
-| Real backend | `pnpm test:integration`                                           | every PR (CI)                                                                   | existing + about 15 s for the approval page journey | OAuth and MCP over real HTTP, revocation, approve on the real runtime, the starter approval page                            |
-| Journeys     | `pnpm test:e2e --full`                                            | every PR (CI)                                                                   | existing                                            | Nuxt and auth journeys in the playground                                                                                    |
-| Consumers    | `pnpm test:starters`                                              | every PR (CI)                                                                   | existing + about 1–2 min for four consumers         | packed install, d.ts and exports, type-checking of four real app shapes (nested tenants, `allOf`, `sharedRows`, docs site)  |
-| Mutants      | `pnpm test:mutants`                                               | every PR, a parallel CI job in `ci.yml`, listed in the final `ci` job's `needs` | about 5–6 min serial, beside integration and e2e    | that each guard is checked by the test that claims to check it; tests that pass for the wrong reason                        |
-| Cloud smoke  | `pnpm test:live` (`workflow_dispatch`)                            | once per release, on the Version packages PR head                               | about 5 min machine time                            | cloud runtime drift from the local pin, the Cloudflare edge (body limits), deploy-time validation of the packed packages    |
-| Manual hosts | checklist in `test/TESTING.md`                                    | release, only when the MCP door, OAuth discovery or the proxy changed           | about 10 min of a maintainer                        | real hosts (Claude Code, ChatGPT, Claude.ai): `tools/list` caching, numeric `request_id`, Markdown rendering                |
-| Coverage     | `pnpm vitest run --coverage --project=functions --project=agents` | on demand, when tests move or are cut                                           | about 10 s                                          | proof that a test move or cut kept line and branch coverage of `packages/*/src`. Not a gate.                                |
+| Lane         | Command                                                           | When                                                                         | Wall time (measured or estimated)                   | What it protects                                                                                                            |
+| ------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Fast         | `pnpm test` (10 vitest projects) + lint + tsc                     | every PR (CI `check`)                                                        | about 2.5 min; functions+agents alone 5.7 s         | S1–S18 logic in convex-test, cross-transaction interleavings, types (S2, S6, class 8), Nuxt/Vue/auth units, security suites |
+| Packed       | `pnpm test:packed`                                                | every PR (CI `build`)                                                        | existing                                            | tarball contents, export maps, `./test` loads without the MCP SDK, no test credentials in tarballs                          |
+| Real backend | `pnpm test:integration`                                           | every PR (CI)                                                                | existing + about 15 s for the approval page journey | OAuth and MCP over real HTTP, revocation, approve on the real runtime, the starter approval page                            |
+| Journeys     | `pnpm test:e2e --full`                                            | every PR (CI)                                                                | existing                                            | Nuxt and auth journeys in the playground                                                                                    |
+| Consumers    | `pnpm test:starters`                                              | every PR (CI)                                                                | existing + about 1–2 min for four consumers         | packed install, d.ts and exports, type-checking of four real app shapes (nested tenants, `allOf`, `sharedRows`, docs site)  |
+| Mutants      | `pnpm test:mutants`                                               | `main` and the Version packages PR, a CI job in the final `ci` job's `needs` | about 5–6 min serial, beside integration and e2e    | that each guard is checked by the test that claims to check it; tests that pass for the wrong reason                        |
+| Cloud smoke  | `pnpm test:live` (`workflow_dispatch`)                            | once per release, on the Version packages PR head                            | about 5 min machine time                            | cloud runtime drift from the local pin, the Cloudflare edge (body limits), deploy-time validation of the packed packages    |
+| Manual hosts | checklist in `test/TESTING.md`                                    | release, only when the MCP door, OAuth discovery or the proxy changed        | about 10 min of a maintainer                        | real hosts (Claude Code, ChatGPT, Claude.ai): `tools/list` caching, numeric `request_id`, Markdown rendering                |
+| Coverage     | `pnpm vitest run --coverage --project=functions --project=agents` | on demand, when tests move or are cut                                        | about 10 s                                          | proof that a test move or cut kept line and branch coverage of `packages/*/src`. Not a gate.                                |
 
 The mutants job has no path filter. Tests start to pass for the wrong reason
 when the tests change (a dropped assertion, a changed fixture, an edited
 starter test), and those PRs do not touch `packages/*/src`. A path-filtered
 required check also shows as skipped, which complicates branch protection.
-The job runs beside integration and e2e, so CI wall time barely changes.
+It runs on `main` and on the Version packages PR only (since 2026-12-24): it had
+grown to 71 of the 112 machine minutes of each pull request.
 
 The fast lane already runs `mcp`, `functions` and `agents` (`test:prepared` in
 `package.json`). Only `test/TESTING.md` and `AGENTS.md` omit them from their
@@ -313,7 +315,7 @@ live-grant and expiry checks in `src/runtime/convex-auth/mcp-principal.ts`
 the door test and the `callTool` test); the six starter config mutants of B4
 (`projects: ['mcp']`). The two S11 equivalents go into `Equivalent`.
 
-**When:** every PR, as a parallel job in `ci.yml` whose result is in the
+**When:** on `main` and on the Version packages PR (D81), as a job in `ci.yml` whose result is in the
 `needs` of the final `ci` job. About 5–6 min serial. Parallel runs would bring
 it to about 1.5 min; do not build that until the serial time hurts.
 
