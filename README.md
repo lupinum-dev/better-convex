@@ -45,7 +45,7 @@ Better Convex does not decide who may read or change data. Check the user, owner
 - Nuxt `^4.6.4 || ^5.0.0-0`, tested on 4.6.4 and a Nuxt 5 alpha (pre-release until Nuxt 5 ships)
 - Convex `>=1.48.0 <2`
 - Vue `>=3.5 <4`
-- For authentication: `better-auth`, `@better-auth/core`, and `@better-auth/oauth-provider`, each at exactly `1.7.31`
+- For authentication: `better-auth`, `@better-auth/core`, and `@better-auth/oauth-provider`, each at exactly `1.7.32`
 
 ## Installation
 
@@ -207,7 +207,7 @@ Do not keep a caller between requests. `requireConvexUser(event)` returns the si
 Authentication is off until you add a `convex.auth` object to the Nuxt configuration. To turn it on, install the exact Better Auth versions and run the setup command:
 
 ```bash
-pnpm add better-auth@1.7.31 @better-auth/core@1.7.31 @better-auth/oauth-provider@1.7.31
+pnpm add better-auth@1.7.32 @better-auth/core@1.7.32 @better-auth/oauth-provider@1.7.32
 pnpm exec better-convex-nuxt auth init --typed-client
 ```
 

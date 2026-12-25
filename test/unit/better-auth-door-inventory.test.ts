@@ -20,9 +20,9 @@ const FIX_HINT =
   'Classify the new route in the door inventory (can it create a session, link/delete an account, change a password or email?), review the guards in oidc-plugin.ts and disabledPaths, then update the list in test/unit/better-auth-door-inventory.test.ts.'
 
 const REVIEWED_VERSIONS = {
-  'better-auth': '1.7.31',
-  '@better-auth/core': '1.7.31',
-  '@better-auth/oauth-provider': '1.7.31',
+  'better-auth': '1.7.32',
+  '@better-auth/core': '1.7.32',
+  '@better-auth/oauth-provider': '1.7.32',
 }
 
 // Reachable endpoints of an instance with every reviewed option on. twoFactor cannot be combined
