@@ -1,4 +1,12 @@
-import { computed, onMounted, shallowReadonly, shallowRef, type ComputedRef, type Ref } from 'vue'
+import {
+  computed,
+  onMounted,
+  shallowReadonly,
+  shallowRef,
+  watch,
+  type ComputedRef,
+  type Ref,
+} from 'vue'
 
 import { useResponseHeader, useRoute } from '#imports'
 
@@ -160,7 +168,8 @@ function protectPage(): void {
  * for the consent page and the login page before it. The app keeps the design
  * and all text.
  *
- * The browser checks the signed query after mount; server rendering shows
+ * The browser checks the signed query after mount, and again when the query
+ * changes; server rendering shows
  * `checking` and sets the page's protection headers. A prerendered or
  * client-only page does not get those headers, so set them in route rules.
  * A page in a frame is always `invalid`.
@@ -174,20 +183,33 @@ export function useAgentConsent(options: UseAgentConsentOptions): UseAgentConsen
   const error = shallowRef<AgentConsentError | null>(null)
   const verified = shallowRef<VerifiedRequest | null>(null)
 
-  onMounted(async () => {
+  // Counts the checks, so that only the check of the newest query is shown.
+  let latest = 0
+
+  async function check(): Promise<void> {
+    const current = ++latest
+    verified.value = null
+    error.value = null
+    status.value = 'checking'
     const start = route.fullPath.indexOf('?')
     const oauthQuery = start === -1 ? '' : route.fullPath.slice(start + 1)
     try {
-      verified.value = await verifyRequest(oauthQuery, siteUrl, options.scopes)
+      const result = await verifyRequest(oauthQuery, siteUrl, options.scopes)
+      if (current !== latest) return
+      verified.value = result
       status.value = 'ready'
     } catch (reason) {
+      if (current !== latest) return
       if (import.meta.dev) {
         console.warn('[better-convex] useAgentConsent refused the request.', reason)
       }
       error.value = 'REQUEST_INVALID'
       status.value = 'invalid'
     }
-  })
+  }
+
+  // The router keeps the page mounted when only the query changes. A new hash is not a new request.
+  onMounted(() => watch(() => route.fullPath.split('#')[0], check, { immediate: true }))
 
   async function decide(accept: boolean): Promise<void> {
     const current = verified.value
@@ -203,6 +225,8 @@ export function useAgentConsent(options: UseAgentConsentOptions): UseAgentConsen
       // `sending` stays: the page is on its way out, and a decision is sent once.
       window.location.assign(decisionTarget(url, current.callback))
     } catch {
+      // The failure belongs to a request that the page no longer shows.
+      if (verified.value !== current) return
       error.value = 'DECISION_FAILED'
       status.value = 'ready'
     }
