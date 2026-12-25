@@ -1,3 +1,5 @@
+import { defu } from 'defu'
+
 import { isExactLoopbackHost, normalizeAuthOrigin } from '../shared/auth-origin'
 import { requireProxyIpSecret } from '../shared/client-ip'
 import { normalizeTrustedClientIpHeader } from '../utils/auth-config'
@@ -75,7 +77,11 @@ export async function findProductionSettingProblems(
     const inline = config.modules?.find(
       (entry) => Array.isArray(entry) && entry[0] === '@lupinum/better-convex-nuxt',
     ) as [string, ConvexNuxtOptions?] | undefined
-    options = { ...(config as { convex?: ConvexNuxtOptions }).convex, ...inline?.[1] }
+    // Like Nuxt: inline options over `convex`, merged deeply, and undefined overrides nothing.
+    options = defu(
+      inline?.[1] ?? {},
+      (config as { convex?: ConvexNuxtOptions }).convex ?? {},
+    ) as ConvexNuxtOptions
     runtimeOptions = (config.runtimeConfig?.public?.convex ?? {}) as typeof runtimeOptions
   } catch (error) {
     report('nuxt.config', `it could not be loaded: ${message(error)}`)
@@ -84,17 +90,14 @@ export async function findProductionSettingProblems(
     else process.env.NODE_ENV = nodeEnvironment
   }
 
-  // The order in which the deployed application reads them.
+  // The order in which the deployed application reads them. An empty string in runtimeConfig
+  // wins over the module option, so only `??` may follow it.
   const url =
     environment.NUXT_PUBLIC_CONVEX_URL ||
-    runtimeOptions.url ||
-    options.url ||
-    environment.CONVEX_URL
+    (runtimeOptions.url ?? (options.url || environment.CONVEX_URL))
   const siteUrl =
     environment.NUXT_PUBLIC_CONVEX_SITE_URL ||
-    runtimeOptions.siteUrl ||
-    options.siteUrl ||
-    environment.CONVEX_SITE_URL
+    (runtimeOptions.siteUrl ?? (options.siteUrl || environment.CONVEX_SITE_URL))
   report(
     'NUXT_PUBLIC_CONVEX_URL',
     url ? convexOriginProblem(url, 'convex.url', deployment) : 'missing.',
