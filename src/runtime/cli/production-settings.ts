@@ -4,6 +4,7 @@ import { isExactLoopbackHost, normalizeAuthOrigin } from '../shared/auth-origin'
 import { requireProxyIpSecret } from '../shared/client-ip'
 import { normalizeTrustedClientIpHeader } from '../utils/auth-config'
 import { resolveConvexSiteUrl } from '../utils/convex-config'
+import { normalizeConvexDeploymentUrl, normalizeConvexSiteUrl } from '../utils/site-url'
 
 interface ConvexNuxtOptions {
   url?: string
@@ -90,14 +91,29 @@ export async function findProductionSettingProblems(
     else process.env.NODE_ENV = nodeEnvironment
   }
 
-  // The order in which the deployed application reads them. An empty string in runtimeConfig
-  // wins over the module option, so only `??` may follow it.
+  // The module checks its own options in the build, also when the environment replaces them.
+  for (const [name, value, normalize] of [
+    ['url', options.url, normalizeConvexDeploymentUrl],
+    ['siteUrl', options.siteUrl, normalizeConvexSiteUrl],
+  ] as const) {
+    if (!value) continue
+    try {
+      normalize(value)
+    } catch (error) {
+      report(`convex.${name} in nuxt.config`, `${message(error)}.`)
+    }
+  }
+
+  // The order in which the deployed application reads them. An empty string in the environment
+  // or in runtimeConfig wins over what follows it, so only `??` may follow these two.
   const url =
-    environment.NUXT_PUBLIC_CONVEX_URL ||
-    (runtimeOptions.url ?? (options.url || environment.CONVEX_URL))
+    environment.NUXT_PUBLIC_CONVEX_URL ??
+    runtimeOptions.url ??
+    (options.url || environment.CONVEX_URL)
   const siteUrl =
-    environment.NUXT_PUBLIC_CONVEX_SITE_URL ||
-    (runtimeOptions.siteUrl ?? (options.siteUrl || environment.CONVEX_SITE_URL))
+    environment.NUXT_PUBLIC_CONVEX_SITE_URL ??
+    runtimeOptions.siteUrl ??
+    (options.siteUrl || environment.CONVEX_SITE_URL)
   report(
     'NUXT_PUBLIC_CONVEX_URL',
     url ? convexOriginProblem(url, 'convex.url', deployment) : 'missing.',
