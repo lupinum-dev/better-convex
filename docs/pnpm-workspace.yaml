@@ -44,7 +44,7 @@ auditConfig:
     # tar 7. It comes in through nitropack > @vercel/nft > @mapbox/node-pre-gyp. nft loads only the path
     # lookup (pre-binding, util/versioning, util/napi); node-pre-gyp requires tar in its package,
     # testpackage and install commands, which nothing here runs, so no archive is ever read.
-    # Remove them when node-pre-gyp allows tar >=8.0.2 or nft drops it (internals/decisions.md, D28).
+    # Remove them when node-pre-gyp allows tar >=8.0.2 or nft drops it. Look again on 2027-03-01 (D28).
     - GHSA-25mm-r35j-6hgm
     - GHSA-343g-5v7x-x325
     - GHSA-3wwj-8j6r-q339
