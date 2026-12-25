@@ -284,6 +284,12 @@ describe('MCP application recipe', () => {
     ])
   })
 
+  // Allow needs `user`, and an on-demand build knows it only after activation.
+  it('starts the browser runtime on the consent page', () => {
+    const consent = block('app/pages/oauth/consent.vue', 'vue')
+    expect(consent).toContain('const { activate } = useConvexActivation()\nonMounted(activate)')
+  })
+
   it('compiles the OAuth pages and the connections page', () => {
     for (const path of [
       'app/pages/oauth/login.vue',
