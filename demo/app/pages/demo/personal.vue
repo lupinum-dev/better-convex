@@ -37,7 +37,7 @@ async function add() {
     />
 
     <UCard>
-      <form @submit.prevent="add" class="flex gap-2 mb-4">
+      <form class="flex gap-2 mb-4" @submit.prevent="add">
         <UInput v-model="input" placeholder="Add a task..." class="flex-1" />
         <UButton type="submit" :loading="addStatus === 'pending'" :disabled="!input.trim()">
           Add
@@ -74,7 +74,7 @@ async function add() {
 
       <p v-else class="text-center text-muted py-8">No tasks yet. Add one above!</p>
 
-      <template #footer v-if="tasks?.length">
+      <template v-if="tasks?.length" #footer>
         <div class="flex justify-between items-center text-sm text-muted">
           <span>{{ tasks.length }} task{{ tasks.length === 1 ? '' : 's' }}</span>
           <UButton
