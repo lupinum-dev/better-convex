@@ -97,6 +97,13 @@ export type {
 export type { ConvexRuntimeConfig } from './runtime/utils/runtime-config'
 export type { UseConvexAuthReturn } from './runtime/utils/auth-contract'
 export type {
+  AgentConsentError,
+  AgentConsentRequest,
+  AgentConsentStatus,
+  UseAgentConsentOptions,
+  UseAgentConsentReturn,
+} from './runtime/composables/useAgentConsent'
+export type {
   ConvexFileUploadResult,
   UploadComplete,
   UploadCompleteContext,
