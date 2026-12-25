@@ -1,5 +1,3 @@
-import { defu } from 'defu'
-
 import { isExactLoopbackHost, normalizeAuthOrigin } from '../shared/auth-origin'
 import { requireProxyIpSecret } from '../shared/client-ip'
 import { normalizeTrustedClientIpHeader } from '../utils/auth-config'
@@ -71,7 +69,7 @@ export async function findProductionSettingProblems(
   let runtimeOptions: Pick<ConvexNuxtOptions, 'url' | 'siteUrl'> = {}
   const nodeEnvironment = process.env.NODE_ENV
   try {
-    const { loadNuxtConfig } = await import('@nuxt/kit')
+    const [{ loadNuxtConfig }, { defu }] = await Promise.all([import('@nuxt/kit'), import('defu')])
     // Like `nuxt build`: with NODE_ENV=production, and with .env added to process.env.
     process.env.NODE_ENV = 'production'
     const config = await loadNuxtConfig({ cwd, envName: 'production' })
