@@ -199,6 +199,44 @@ describe('canonical Better Auth session matrix', async () => {
     }
   })
 
+  it('leaves a protected page when the session ends in another tab, not after its own sign-out', async () => {
+    const browser = await chromium.launch()
+    const context = await createIsolatedBrowserContext(browser)
+    const page = await context.newPage()
+    const secondPage = await context.newPage()
+    const protectedPage = 'http://localhost:3050/labs/guard-protected?view=list'
+
+    try {
+      const email = `leave-protected-${Date.now()}@example.com`
+      await registerAndSignIn(page, email)
+      await page.goto(protectedPage)
+      await secondPage.goto(AUTH_TEST_PAGE)
+      await expectAuthenticatedIdentity(secondPage)
+      await page.waitForLoadState('networkidle')
+
+      await secondPage.getByTestId('integrated-signout').click()
+      await page.waitForURL((url) => url.pathname === '/auth/signin', { timeout: 15_000 })
+      expect(new URL(page.url()).searchParams.get('redirect')).toBe(
+        '/labs/guard-protected?view=list',
+      )
+      // A public page stays open.
+      await expectAnonymousIdentity(secondPage)
+      expect(secondPage.url()).toBe(AUTH_TEST_PAGE)
+
+      await signIn(page, email)
+      await page.goto(protectedPage)
+      await page.waitForLoadState('networkidle')
+      const visited: string[] = []
+      page.on('framenavigated', (frame) => visited.push(new URL(frame.url()).pathname))
+      await page.getByTestId('sign-out-and-go-home').click()
+      await page.waitForURL((url) => url.pathname === '/', { timeout: 15_000 })
+      await page.waitForTimeout(500)
+      expect(visited).toEqual(['/'])
+    } finally {
+      await browser.close()
+    }
+  })
+
   it('loads a signed-in page from server data with one token and no token in the HTML', async () => {
     const browser = await chromium.launch()
     const context = await createIsolatedBrowserContext(browser)

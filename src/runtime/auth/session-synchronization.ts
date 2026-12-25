@@ -19,6 +19,8 @@ export interface SessionSynchronization extends CanonicalSessionReconciler {
    * with the runtime's error when it settled on one.
    */
   observeAccepted(session: ProviderSessionRevision, error: ConvexCallError | null): void
+  /** Whether the application is inside a call of its integrated client, such as `signOut()`. */
+  hasOpenCall(): boolean
   dispose(): void
 }
 
@@ -124,6 +126,7 @@ export function createSessionSynchronization(input: {
   let disposed = false
   let sessionSignals = 0
   let sessionRequests = 0
+  let openCalls = 0
   let provider: ProviderSessionRevision | undefined
   let accepted:
     | { readonly session: ProviderSessionRevision; readonly error: ConvexCallError | null }
@@ -289,9 +292,11 @@ export function createSessionSynchronization(input: {
     },
     checkpoint(): SessionCheckpoint {
       assertActive()
+      openCalls += 1
       return { revision: provider?.revision ?? -1, sessionSignals, sessionRequests }
     },
     cancel(checkpoint) {
+      openCalls -= 1
       assertActive()
       if (provider && provider.revision !== checkpoint.revision) {
         failClosed(
@@ -303,11 +308,16 @@ export function createSessionSynchronization(input: {
       }
     },
     async settle(checkpoint) {
-      assertActive()
-      await waitForSessionSignalDelivery()
-      if (!changedSince(checkpoint)) return
-      await reconcile(checkpoint)
+      try {
+        assertActive()
+        await waitForSessionSignalDelivery()
+        if (!changedSince(checkpoint)) return
+        await reconcile(checkpoint)
+      } finally {
+        openCalls -= 1
+      }
     },
+    hasOpenCall: () => openCalls > 0,
     reconcile,
     dispose() {
       if (disposed) return
