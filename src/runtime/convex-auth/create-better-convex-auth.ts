@@ -366,11 +366,13 @@ export interface CreateBetterConvexAuthOptions<DataModel extends GenericDataMode
     readonly anonymous?: true | ReviewedAnonymousOptions
   }
   readonly account?: BetterConvexAccountPolicy
+  /** Usually `internal.auth`. `triggers` do not run without it. */
   readonly authFunctions?: AuthFunctions
   readonly beforeUserCreate?: (input: {
     readonly ctx: AuthCtx<DataModel>
     readonly user: BetterConvexPendingUser
   }) => BetterConvexUserCreateDecision | Promise<BetterConvexUserCreateDecision>
+  /** Runs only through `authFunctions`; without it, Convex logs `AUTH_TRIGGERS_NOT_CONNECTED`. */
   readonly triggers?: AuthComponentTriggers<DataModel>
   /** The one delivery hook for every auth email. See {@link BetterConvexAuthEmail}. */
   readonly email?: BetterConvexAuthEmailSender<DataModel>

@@ -561,6 +561,35 @@ describe('greenfield Convex auth write contexts', () => {
     })
   })
 
+  it('warns once with the missing line when a trigger has no function to run it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const ctx = {
+      auth: {},
+      db: {},
+      runQuery: vi.fn(async () => null),
+      runMutation: vi.fn(async (_reference, input: { data?: Record<string, unknown> }) => ({
+        ...input.data,
+      })),
+    }
+    const component = { adapter: { create: 'create', deleteOne: 'deleteOne', findOne: 'findOne' } }
+    const triggers = { user: { onCreate: async () => {}, onDelete: async () => {} } }
+    // Convex builds the adapter again for each request.
+    const adapter = () =>
+      createConvexAuthAdapter(ctx as never, component as never, { triggers })({} as never)
+    const where = [{ field: 'id', value: 'user-1' }]
+    const data = { email: 'ada@example.com', emailVerified: true, name: 'Ada' }
+
+    await adapter().findOne({ model: 'user', where })
+    expect(warn).not.toHaveBeenCalled()
+
+    await adapter().create({ model: 'user', data })
+    await adapter().delete({ model: 'user', where })
+
+    expect(warn.mock.calls).toEqual([[expect.stringContaining('user.onCreate, user.onDelete')]])
+    expect(warn.mock.calls[0]![0]).toContain('const authFunctions: AuthFunctions = internal.auth')
+    warn.mockRestore()
+  })
+
   it('maps configured relationship trigger models once at the adapter boundary', async () => {
     const componentCalls: Array<{ args: Record<string, unknown>; reference: unknown }> = []
     const deleteOneReference = { operation: 'deleteOne' }

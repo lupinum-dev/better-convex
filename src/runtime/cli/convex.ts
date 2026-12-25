@@ -524,6 +524,7 @@ export async function runConvexCommand(
   arguments_: readonly string[],
   options: ConvexCommandOptions & {
     input?: string
+    onStderr?: (output: string) => void
     onStdout?: (output: string) => void
     quiet?: boolean
   } = {},
@@ -559,6 +560,7 @@ export async function runConvexCommand(
       typeof result.stdout === 'string' ? result.stdout : result.stdout?.toString('utf8')
     options.onStdout(stdout ?? '')
   }
+  options.onStderr?.(result.stderr?.toString('utf8') ?? '')
   return result.status
 }
 
