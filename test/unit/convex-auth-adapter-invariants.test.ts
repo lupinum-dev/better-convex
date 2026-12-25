@@ -587,6 +587,15 @@ describe('greenfield Convex auth write contexts', () => {
 
     expect(warn.mock.calls).toEqual([[expect.stringContaining('user.onCreate, user.onDelete')]])
     expect(warn.mock.calls[0]![0]).toContain('const authFunctions: AuthFunctions = internal.auth')
+
+    // With one of the two connected, only the other one is named.
+    warn.mockClear()
+    const connected = createConvexAuthAdapter(ctx as never, component as never, {
+      triggers: { user: { ...triggers.user } },
+      authFunctions: { onDelete: 'auth:onDelete' } as never,
+    })({} as never)
+    await connected.create({ model: 'user', data })
+    expect(warn.mock.calls).toEqual([[expect.stringContaining(': user.onCreate cannot run')]])
     warn.mockRestore()
   })
 
