@@ -1,16 +1,17 @@
+/* The red accent on neutral zinc. Everything else comes from the docs layer. */
 :root {
-  --primary: oklch(0.61 0.22 27);
-  --primary-foreground: oklch(0.985 0 0);
-  --ring: oklch(0.61 0.22 27);
+  --primary: light-dark(oklch(0.61 0.22 27), oklch(0.72 0.18 27));
+  --primary-foreground: light-dark(oklch(0.985 0 0), oklch(0.16 0.02 27));
+  --ring: light-dark(oklch(0.61 0.22 27), oklch(0.72 0.18 27));
+  --accent: light-dark(#f4f4f5, #27272a);
+  --accent-foreground: light-dark(#18181b, #fafafa);
   --radius: 0.625rem;
 }
 
-.dark {
-  --primary: oklch(0.72 0.18 27);
-  --primary-foreground: oklch(0.16 0.02 27);
-  --ring: oklch(0.72 0.18 27);
-}
-
-::selection {
-  background: color-mix(in oklab, var(--primary) 24%, transparent);
+/* Code panels stay neutral. The layer would tint them with the accent. */
+.docs-shell,
+.docs-landing {
+  --ginko-code-bg: #09090b;
+  --ginko-code-frame: #18181b;
+  --docs-code-line: #27272a;
 }

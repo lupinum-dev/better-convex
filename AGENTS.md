@@ -100,7 +100,7 @@ pnpm test:mutants      # breaks each security guard in memory; the tests named f
 once per release. See `test/TESTING.md`.
 
 `pnpm build` builds the four packages, the docs site, and each package's
-`dist/agent/` (the rendered docs, exported as `<package>/agent-docs`). A
+`dist/agent/` (the docs pages, exported as `<package>/agent-docs`). A
 package build alone puts back the placeholder, and `pnpm pack` refuses it, so
 run `pnpm build` before you pack.
 `pnpm test:packed` packs the packages like a release, runs publint and
@@ -176,7 +176,7 @@ proxy, sessions, tokens, keys, secrets, or authorization.
 
 Follow `docs/WRITING.md`.
 
-The documentation is also agent documentation. `pnpm build` copies the rendered
+The documentation is also agent documentation. `pnpm build` writes the
 pages into every package as `dist/agent/`, and coding agents in user projects
 read them and copy their examples. Keep every example complete and safe to
 copy: authorization inside the Convex function, complete documents in

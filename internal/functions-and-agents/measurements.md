@@ -2,7 +2,7 @@
 
 What calls cost, measured on 2026-10-07. Compare new numbers against these
 before you call a change cheaper or more expensive. The public cost page
-(`docs/content/docs/3.build/8.functions/6.cost.md`) has the budget table that
+(`docs/content/docs/3830.function-costs.md`) has the budget table that
 apps can rely on; this file keeps the raw numbers, the method and the
 per-user model.
 

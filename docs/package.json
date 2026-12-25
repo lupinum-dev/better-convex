@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "nuxt build",
-    "generate": "nuxt generate",
+    "build": "nuxt build && node scripts/check-build.mjs",
+    "check": "nuxt prepare && ginko check",
     "dev": "nuxt dev",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
@@ -12,9 +12,13 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "@lupinum/ginko-content": "1.0.0-beta.5",
-    "@lupinum/ginko-docs": "0.4.0-rc.4",
+    "@lupinum/ginko": "0.19.2",
+    "@lupinum/ginko-components": "0.19.2",
+    "@lupinum/ginko-content": "0.19.2",
+    "@lupinum/ginko-docs": "0.19.2",
+    "@lupinum/ginko-i18n": "0.19.2",
     "nuxt": "4.6.4",
+    "sharp": "0.35.6",
     "vue": "3.5.44",
     "vue-router": "5.4.0"
   },

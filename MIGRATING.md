@@ -2,7 +2,7 @@
 
 The full guide, with old and new code for every change, is
 [Upgrade to 1.0](https://better-convex.lupinum.com/docs/operations/upgrade-to-1-0)
-(source: `docs/content/docs/6.operations/7.upgrade-to-1-0.md`). This file is the
+(source: `docs/content/docs/6035.upgrade-to-1-0.md`). This file is the
 checklist. It covers the move from `@lupinum/better-convex-nuxt` and
 `@lupinum/better-convex-vue` `1.0.0-beta.7`, and `@lupinum/better-convex-mcp`
 `1.0.0-beta.2`, to 1.0. 1.0 has no compatibility layer: the old names

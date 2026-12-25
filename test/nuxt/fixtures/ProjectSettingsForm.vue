@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The "Prefill a form from a query" recipe in
-// docs/content/docs/3.build/2.write-data/5.forms.md. Keep both in sync: only
+// docs/content/docs/3225.forms.md. Keep both in sync: only
 // the imports differ (`api.projectSettings.*` and auto-imports in the docs).
 import { type } from 'arktype'
 import { reactive, ref, watchEffect } from 'vue'

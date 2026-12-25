@@ -1,5 +1,5 @@
 // The call event of `defineFunctions({ observe: true })`: one JSON console line per call.
-// Contract: docs/content/docs/3.build/8.functions (observe), internal/observability/plan.md.
+// Contract: docs/content/docs/3840.limits-and-audit.md (observe), internal/observability/plan.md.
 import { convexTest } from 'convex-test'
 import { makeFunctionReference } from 'convex/server'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'

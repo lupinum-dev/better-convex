@@ -12,9 +12,9 @@ import { mcpClient, tokenFor } from './support'
 
 // One table per guarantee, one row per way an agent reaches an operation: the MCP door over HTTP,
 // a derived tool called with an MCP caller (what the door dispatches to), an in-app agent step,
-// a hand-written server's `runTool`, and an approved run (after `approve`). Contract: docs
-// 3.build/7.agents/1.tools-and-approvals.md and 3.limits.md, and 3.build/8.functions/
-// 8.limits-and-audit.md. A guarantee built on one door and forgotten on another turns a cell red.
+// a hand-written server's `runTool`, and an approved run (after `approve`). Contract:
+// docs/content/docs/3705.tools-and-approvals.md, 3715.agent-limits.md and
+// 3840.limits-and-audit.md. A guarantee built on one door and forgotten on another turns a cell red.
 
 beforeEach(() => {
   vi.useFakeTimers()

@@ -5,7 +5,7 @@ import { expect, test } from 'vitest'
 import schema from './rules/schema'
 
 // Public actions (fns.action): the check before the handler, and the actor the handler hands on.
-// Contract: docs/content/docs/3.build/8.functions/4.internal-operations.md, "Public actions".
+// Contract: docs/content/docs/3820.internal-operations.md, "Public actions".
 // The limit, row-rule and audit cells of the action door are in ./doors.test.ts.
 const modules = import.meta.glob(['./limits/*.ts', './limits/_generated/*.ts'])
 const fn = (name: string) => makeFunctionReference<'action'>(`ops:${name}`)
