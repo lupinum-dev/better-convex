@@ -33,7 +33,7 @@ The package imports only `convex`. It works with any frontend.
 ## Requirements
 
 - Node.js `^22.19.0 || ^24.11.0`
-- Convex `>=1.46.0 <2`
+- Convex `>=1.48.0 <2`
 - A users table called `users`
 
 ## Installation

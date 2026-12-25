@@ -284,9 +284,14 @@ describe('MCP application recipe', () => {
     ])
   })
 
-  it('compiles the OAuth pages, their shared form, and the connections page', () => {
+  // Allow needs `user`, and an on-demand build knows it only after activation.
+  it('starts the browser runtime on the consent page', () => {
+    const consent = block('app/pages/oauth/consent.vue', 'vue')
+    expect(consent).toContain('const { activate } = useConvexActivation()\nonMounted(activate)')
+  })
+
+  it('compiles the OAuth pages and the connections page', () => {
     for (const path of [
-      'app/components/OAuthFlow.vue',
       'app/pages/oauth/login.vue',
       'app/pages/oauth/consent.vue',
       'app/pages/settings/connections.vue',
@@ -301,62 +306,5 @@ describe('MCP application recipe', () => {
         compileTemplate({ source: descriptor.template!.content, filename: path, id: path }).errors,
       ).toEqual([])
     }
-  })
-
-  it('verifies transaction display data and scopes, and rejects untrusted navigation', async () => {
-    const fetch = vi.fn().mockResolvedValue({
-      client_id: 'client-1',
-      client_name: 'Verified client',
-    })
-    const assign = vi.fn()
-    const { loadMcpTransaction, navigateOAuth } = loadRecipe<{
-      loadMcpTransaction: (
-        query: string,
-        resource: string,
-      ) => Promise<{ clientName: string; scopes: string[] }>
-      navigateOAuth: (value: unknown, redirectUri: string) => void
-    }>('app/utils/mcp-oauth.ts', {
-      $fetch: fetch,
-      window: { location: { origin: 'https://notes.example', assign } },
-    })
-    const query = (scope: string) =>
-      new URLSearchParams({
-        client_id: 'client-1',
-        scope,
-        resource: addresses.resource,
-        redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
-        client_name: 'Attacker name',
-      }).toString()
-    await expect(
-      loadMcpTransaction(query('notes:read'), addresses.resource),
-    ).resolves.toMatchObject({ clientName: 'Verified client', scopes: ['notes:read'] })
-    await expect(
-      loadMcpTransaction(query('notes:read offline_access'), addresses.resource),
-    ).resolves.toMatchObject({ scopes: ['notes:read', 'offline_access'] })
-    for (const scope of ['offline_access', 'notes:read notes:write', 'notes:read notes:read']) {
-      await expect(loadMcpTransaction(query(scope), addresses.resource)).rejects.toThrow()
-    }
-    await expect(
-      loadMcpTransaction(query('notes:read') + '&scope=notes:write', addresses.resource),
-    ).rejects.toThrow()
-    await expect(
-      loadMcpTransaction(query('notes:read'), 'https://foreign.example/mcp'),
-    ).rejects.toThrow()
-    expect(() =>
-      navigateOAuth('javascript:alert(1)', 'https://chatgpt.com/connector_platform_oauth_redirect'),
-    ).toThrow()
-    expect(() =>
-      navigateOAuth(
-        'https://attacker.example',
-        'https://chatgpt.com/connector_platform_oauth_redirect',
-      ),
-    ).toThrow()
-    navigateOAuth(
-      '/oauth/consent?signed=opaque',
-      'https://chatgpt.com/connector_platform_oauth_redirect',
-    )
-    expect(assign).toHaveBeenCalledExactlyOnceWith(
-      'https://notes.example/oauth/consent?signed=opaque',
-    )
   })
 })

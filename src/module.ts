@@ -97,6 +97,13 @@ export type {
 export type { ConvexRuntimeConfig } from './runtime/utils/runtime-config'
 export type { UseConvexAuthReturn } from './runtime/utils/auth-contract'
 export type {
+  AgentConsentError,
+  AgentConsentRequest,
+  AgentConsentStatus,
+  UseAgentConsentOptions,
+  UseAgentConsentReturn,
+} from './runtime/composables/useAgentConsent'
+export type {
   ConvexFileUploadResult,
   UploadComplete,
   UploadCompleteContext,
@@ -255,6 +262,8 @@ export default defineNuxtModule<ModuleOptions>({
     name: '@lupinum/better-convex-nuxt',
     configKey: 'convex',
     compatibility: {
+      // Where the code runs, wider on purpose than the peer range (4.6.4, D82): Nuxt disables a module
+      // outside this range with only a warning, so an app on 4.6.2 would lose Convex and its auth.
       nuxt: '^4.6.0 || ^5.0.0-0',
       // Our runtime is written against `nuxt/server` and web Request/Response, so Nuxt 5 must not
       // run it through its Nitro v2 compatibility layer. Nuxt 4.6 types this field and ignores it.
@@ -361,7 +370,7 @@ export default defineNuxtModule<ModuleOptions>({
       convexApiAlias,
       convexDataModelAlias: resolver.resolve(nuxt.options.rootDir, 'convex/_generated/dataModel'),
     })
-    // Nuxt 4.6.0/4.6.1 (nuxt/nuxt#36309 with nitropack 2.13.4) inline `convex/browser` into the
+    // Nuxt 4.6, still in 4.6.4 (nuxt/nuxt#36309 with nitropack 2.13.4), inlines `convex/browser` into the
     // server build with a broken import path, so SSR pages that load Convex answer 500. Remove
     // this when the lowest supported Nuxt bundles `convex` correctly without it. It must be a
     // string: Nitro reads only string entries into `externals.inline`. Side effect: in dev the

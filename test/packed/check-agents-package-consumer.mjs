@@ -106,7 +106,7 @@ try {
   const entries = {
     'dist/index.mjs': 'defineTools,uploadRoute',
     'dist/mcp.mjs':
-      'McpUnsupportedCapabilityError,createMcpServer,handleMcpRequest,listMcpCatalog,projectMcpToolError',
+      'McpUnsupportedCapabilityError,createMcpServer,handleMcpRequest,listMcpCatalog,projectMcpToolError,registerMcpRoutes',
   }
   for (const [entry, allowed] of Object.entries(entries)) {
     const imported = await import(pathToFileURL(join(installedRoot, entry)).href)

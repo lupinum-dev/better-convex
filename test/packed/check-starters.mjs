@@ -120,7 +120,8 @@ try {
         )
       }
     }
-    // The scratch copy adds the root's urgent exclusions, so every scratch install honours them.
+    // The scratch copy adds the root's exclusions (`@lupinum/*` and urgent ones), so every
+    // scratch install honours them.
     const quarantine = starter ? RELEASE_AGE_EXCLUDE_YAML : RELEASE_AGE_YAML
     const workspace = `${own}${quarantine}overrides:\n  '@lupinum/better-convex-vue': file:./vue.tgz\n`
     writeFileSync(workspacePath, nuxt5 ? toNuxt5Workspace(workspace, ['nuxt']) : workspace)

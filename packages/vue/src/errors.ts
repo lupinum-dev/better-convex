@@ -451,6 +451,20 @@ function readRequestId(error: unknown): string | undefined {
 }
 
 /**
+ * Whether Convex's client gave up on an action because the connection was lost
+ * after it was sent. The client reports that only in its own error text; the
+ * text of a server failure starts with the request ID instead. A changed text
+ * gives `false`.
+ */
+function isLostAction(error: unknown): boolean {
+  const message = readField(error, 'message')
+  return (
+    typeof message === 'string' &&
+    /^\[CONVEX A\([^)]*\)\] Connection lost while action was in flight/.test(message)
+  )
+}
+
+/**
  * The developer-authored text of a Convex application error: a string `data`,
  * then `data.message`. Convex's own wire message can contain UDF stack frames,
  * so it is never used.
@@ -524,6 +538,8 @@ function revive(serialized: SerializedConvexCallError, functionName: string | un
  *   `transport` errors themselves.
  * - A `server` or `unknown` error keeps the Convex request ID when Convex's
  *   error text names one. The text never decides the kind.
+ * - An action whose connection was lost after it was sent has
+ *   `outcome: 'unknown'`. Convex does not send it again; it may have run.
  */
 export function normalizeConvexError(
   error: unknown,
@@ -556,6 +572,7 @@ export function normalizeConvexError(
     kind: 'unknown',
     message: UNKNOWN_CONVEX_ERROR_MESSAGE,
     functionName,
+    outcome: isLostAction(error) ? 'unknown' : undefined,
     // An unexpected server failure: its text stays hidden, its request ID finds it in the logs.
     requestId: readRequestId(error),
   })

@@ -85,7 +85,9 @@ pnpm changeset         # describe a user-facing change for the next release
 ```
 
 `pnpm verify` is the local definition of done. CI also runs four slower jobs
-as parallel checks; run them locally when your change touches their area:
+as parallel checks; run them locally when your change touches their area. The
+mutants run only on `main` and on the Version packages PR, so when you change a
+security guard or its tests, run its rows yourself (`--only <id>`):
 
 ```bash
 pnpm test:integration  # real-backend auth, OAuth, MCP suites and the beta-to-1.0 upgrade
@@ -136,8 +138,9 @@ starts one with synthetic auth secrets. Remove `playground/.convex` and
 - Since 1.0.0, a breaking change (a changeset with a `Migration:` line) to
   `@lupinum/better-convex-nuxt` or `-vue` is `major`. `-functions` and
   `-agents` are still `0.x` (D31), so a breaking change there is `minor`.
-- Do not bypass the 24-hour dependency quarantine (`minimumReleaseAge`). Do not
-  add dependencies to `allowBuilds` without a reason.
+- Do not bypass the 24-hour dependency quarantine (`minimumReleaseAge`). Only our
+  own `@lupinum/*` scope is excluded. Do not add dependencies to `allowBuilds`
+  without a reason.
 - Pin GitHub Actions to full commit SHAs. Give each job only the permissions it needs.
 - Keep tooling lean. Add a script, check or workflow only when it guards
   behavior users rely on or closes a real attack path. Process is not security.

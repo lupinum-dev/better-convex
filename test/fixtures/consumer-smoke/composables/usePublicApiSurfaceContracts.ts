@@ -30,6 +30,15 @@ export async function usePublicApiSurfaceContracts(file: File) {
   assertType<ComputedRef<string | null>>(returnTo)
   assertType<string | null>(normalizeLocalRedirectPath('/dashboard'))
 
+  const consent = useAgentConsent({ scopes: { 'notes:read': 'Read your notes.' } })
+  assertType<'checking' | 'ready' | 'sending' | 'invalid'>(consent.status.value)
+  assertType<string | undefined>(consent.request.value?.oauthQuery)
+  assertType<string | undefined>(consent.request.value?.permissions[0]?.description)
+  assertType<'REQUEST_INVALID' | 'DECISION_FAILED' | null>(consent.error.value)
+  assertType<() => Promise<void>>(consent.approve)
+  // @ts-expect-error only the checks may make a request ready
+  consent.status.value = 'ready'
+
   const config = useConvexConfig()
   assertType<string | undefined>(config.url)
   // @ts-expect-error `useConvexConfig()` returns a read-only projection

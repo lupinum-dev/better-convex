@@ -46,7 +46,7 @@
     "unbuild": "3.6.1"
   },
   "peerDependencies": {
-    "convex": ">=1.46.0 <2"
+    "convex": ">=1.48.0 <2"
   },
   "engines": {
     "node": "^22.19.0 || ^24.11.0"
