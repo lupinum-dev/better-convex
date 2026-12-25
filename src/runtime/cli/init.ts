@@ -170,10 +170,11 @@ export default defineConvexAuthClient({
 /**
  * The module reads `convex-auth.ts` only in Nuxt's source folder. Ask Nuxt for it: in an app that
  * keeps its pages in the root, a new `app/` folder would become the source folder and hide them.
+ * `nuxt dev` also reads `$development`, and init is for development only.
  */
 async function typedClientPath(root: string): Promise<string> {
   const { loadNuxtConfig } = await import('@nuxt/kit')
-  const { srcDir } = await loadNuxtConfig({ cwd: root })
+  const { srcDir } = await loadNuxtConfig({ cwd: root, envName: 'development' })
   return join(relative(root, srcDir), 'convex-auth.ts')
 }
 
@@ -382,7 +383,7 @@ async function inspectFiles(
   if (missing === 0) {
     dependencies.log(`Keeping the existing auth files: ${conflicts.join(', ')}.`)
     return planned.map((file) =>
-      conflicts.includes(file.path.slice(root.length + 1)) ? { ...file, exists: true } : file,
+      conflicts.includes(relative(root, file.path)) ? { ...file, exists: true } : file,
     )
   }
   throw new Error(
@@ -402,8 +403,7 @@ function showPlan(
   }
   log('Proposed files:')
   for (const file of missing) {
-    const relative = file.path.slice(root.length + 1)
-    log(`--- /dev/null\n+++ ${relative}\n${file.contents}`)
+    log(`--- /dev/null\n+++ ${relative(root, file.path)}\n${file.contents}`)
   }
 }
 
@@ -497,6 +497,8 @@ async function provisionDevelopment(root: string, dependencies: InitDependencies
     'Development site URL',
     localSiteUrlIsLiteral ? localSiteUrl : 'http://localhost:3000',
   )
+  // Stop at a wrong answer, such as "y", before it is stored in Convex and in .env.local.
+  normalizeAuthOrigin(siteUrl, 'SITE_URL')
   // nuxt.config reads SITE_URL for `convex.auth.origin`; Convex and Nuxt must agree.
   if (environmentNames.has('SITE_URL')) {
     // Convex keeps its value; init cannot read it back to compare.

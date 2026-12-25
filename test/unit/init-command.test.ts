@@ -143,6 +143,11 @@ describe.sequential('better-convex-nuxt auth init', () => {
   it.each([
     ['its pages in the root', '', 'convex-auth.ts'],
     ['its own srcDir', "export default { srcDir: 'client' }\n", 'client/convex-auth.ts'],
+    [
+      'another srcDir in development',
+      "export default { $development: { srcDir: 'client' } }\n",
+      'client/convex-auth.ts',
+    ],
   ])('writes the auth client where Nuxt reads it, for an app with %s', async (_, config, path) => {
     await rm(join(root, 'app'), { recursive: true })
     await mkdir(join(root, 'pages'))
@@ -406,6 +411,33 @@ describe.sequential('better-convex-nuxt auth init', () => {
 
     expect(await read('convex/auth.ts')).toBe('application-owned auth\n')
     expect(await read('app/convex-auth.ts')).toContain('defineConvexAuthClient')
+  })
+
+  // Catches a path outside the project that is compared in another spelling: the write then failed.
+  it('keeps an edited typed client in a source folder outside the project', async () => {
+    const config = "export default { srcDir: '../shared' }\n"
+    const project = join(root, 'project')
+    await mkdir(join(project, 'convex'), { recursive: true })
+    await writeFile(join(project, 'nuxt.config.mjs'), config)
+    process.chdir(project)
+    await runInitCommand(['--typed-client'], createHarness().dependencies)
+    const client = join(root, 'shared/convex-auth.ts')
+    await writeFile(client, 'application-owned client\n')
+
+    await expect(runInitCommand(['--typed-client'], createHarness().dependencies)).resolves.toBe(0)
+
+    expect(await readFile(client, 'utf8')).toBe('application-owned client\n')
+  })
+
+  // Catches a "y" for a question that a rerun no longer asks, stored as the address of the site.
+  it('stores no answer that is not a site URL', async () => {
+    const harness = createHarness()
+    harness.dependencies.prompt = async () => 'y'
+
+    await expect(runInitCommand([], harness.dependencies)).rejects.toThrow('SITE_URL')
+
+    expect(harness.environment.has('SITE_URL')).toBe(false)
+    await expectMissing('.env.local')
   })
 
   it('stops before all writes when an existing setup conflicts', async () => {
