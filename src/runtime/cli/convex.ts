@@ -8,6 +8,8 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 
+import { findProductionSettingProblems } from './production-settings'
+
 const AUTHORITY_ENV_FILE = '.env.local'
 const LOCAL_BACKEND_STARTUP_TIMEOUT = 'CONVEX_LOCAL_BACKEND_STARTUP_TIMEOUT_SECS'
 const MAX_ENV_FILE_BYTES = 64 * 1024
@@ -30,6 +32,8 @@ const PINNED_CONVEX_AUTHORITY_NAMES = [
   ...SELF_HOSTED_SELECTORS,
   'CONVEX_AGENT_MODE',
   'CONVEX_ALLOW_ANONYMOUS',
+  // With VERCEL_OIDC_TOKEN, the Convex CLI trades this for a key that replaces the deploy key.
+  'CONVEX_DEPLOY_CONFIG',
   'CONVEX_DEPLOYMENT',
   'CONVEX_IMPORT_CHUNK_SIZE',
   'CONVEX_MIN_DOCUMENTS_FOR_INDEX_DELETE_WARNING',
@@ -93,17 +97,25 @@ export interface ConvexAuthoritySnapshot {
  * file, or one without a selector, is false; an invalid file throws like every file-bound command.
  */
 export async function hasConvexAuthorityFile(cwd: string): Promise<boolean> {
-  try {
-    await stat(resolve(cwd, AUTHORITY_ENV_FILE))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
-    throw error
-  }
+  if (!(await authorityFileExists(cwd))) return false
   const environment = await readAuthorityFile(resolve(cwd))
   return [...DEPLOYMENT_SELECTORS].some((name) => hasValue(environment, name))
 }
 
-function hasValue(environment: Readonly<Record<string, string>>, name: string): boolean {
+async function authorityFileExists(cwd: string): Promise<boolean> {
+  try {
+    await stat(resolve(cwd, AUTHORITY_ENV_FILE))
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
+function hasValue(
+  environment: Readonly<Record<string, string | undefined>>,
+  name: string,
+): boolean {
   return typeof environment[name] === 'string' && environment[name]!.length > 0
 }
 
@@ -225,6 +237,69 @@ function buildClearedConvexEnvironment(
   return environment
 }
 
+/** True in a Vercel build that is not the production build, such as a preview. */
+function isVercelNonProductionBuild(
+  inherited: Readonly<Record<string, string | undefined>>,
+): boolean {
+  return Boolean(inherited.VERCEL || inherited.VERCEL_ENV) && inherited.VERCEL_ENV !== 'production'
+}
+
+/**
+ * The child environment of a deploy in a build without `.env.local`. The deployment comes from one
+ * production CONVEX_DEPLOY_KEY of the process. Throws one error that names every missing or wrong
+ * setting, so that a first production build does not fail once per setting.
+ */
+async function buildEnvironmentKeyDeploy(
+  cwd: string,
+  inherited: Readonly<Record<string, string | undefined>>,
+): Promise<Record<string, string>> {
+  // Before the settings check, which adds the values of .env to process.env.
+  const environment = buildClearedConvexEnvironment(inherited)
+  const problems: string[] = []
+  const key = inherited.CONVEX_DEPLOY_KEY
+  const usable = key !== undefined && key.startsWith('prod:') && DEPLOYMENT_KEY.test(key)
+  if (!key) {
+    problems.push('CONVEX_DEPLOY_KEY: missing. Set a production deploy key.')
+  } else if (!usable) {
+    problems.push(
+      'CONVEX_DEPLOY_KEY: it is not a production deploy key. The key must start with `prod:`. Development, preview and project keys do not work here.',
+    )
+  }
+  if (SELF_HOSTED_SELECTORS.some((name) => hasValue(inherited, name))) {
+    throw new Error(
+      `Nothing was deployed. To deploy to a self-hosted backend, write ${SELF_HOSTED_SELECTORS.join(' and ')} to ${resolve(cwd, AUTHORITY_ENV_FILE)}.`,
+    )
+  }
+  for (const name of DEPLOYMENT_SELECTORS) {
+    if (name !== 'CONVEX_DEPLOY_KEY' && hasValue(inherited, name)) {
+      problems.push(`${name}: remove it. Only CONVEX_DEPLOY_KEY can select the deployment here.`)
+    }
+  }
+  const deployment = usable ? key.slice('prod:'.length, key.indexOf('|')) : undefined
+  problems.push(...(await findProductionSettingProblems(cwd, inherited, deployment)))
+  if (problems.length > 0) {
+    throw new Error(
+      [
+        `Nothing was deployed. ${resolve(cwd, AUTHORITY_ENV_FILE)} does not exist, so deploy uses the environment of this process. Fix these settings:`,
+        ...problems.map((problem) => `  - ${problem}`),
+      ].join('\n'),
+    )
+  }
+  environment.CONVEX_DEPLOY_KEY = key!
+  return environment
+}
+
+/** Options of a deploy without `.env.local`. */
+function assertBuildDeployArguments(arguments_: readonly string[]): void {
+  assertFileBoundArguments(arguments_)
+  // A preview build deploys nothing, so it would skip this command and still succeed.
+  if (arguments_.some((argument) => /^--cmd(?:=|$)/u.test(argument))) {
+    throw new Error(
+      '--cmd is not supported without .env.local or in a Vercel preview build. Run the build after the deploy: `better-convex-nuxt convex deploy && nuxt build`.',
+    )
+  }
+}
+
 function assertFileBoundArguments(arguments_: readonly string[]): void {
   for (const argument of arguments_) {
     if (
@@ -233,7 +308,7 @@ function assertFileBoundArguments(arguments_: readonly string[]): void {
       )
     ) {
       throw new Error(
-        `${argument.split('=')[0]} is not supported: this command uses the deployment in .env.local.`,
+        `${argument.split('=')[0]} is not supported: this command does not let an option choose the deployment.`,
       )
     }
   }
@@ -312,6 +387,7 @@ export async function inspectConvexAuthority(
 function usage(): string {
   return [
     'Run the Convex CLI of this project on the deployment in .env.local.',
+    'In a build without that file, deploy uses a production CONVEX_DEPLOY_KEY.',
     '',
     'Usage:',
     '  better-convex-nuxt convex configure',
@@ -373,6 +449,15 @@ export async function resolveConvexInvocation(
     environment = buildClearedConvexEnvironment(inherited)
     environment.CONVEX_AGENT_MODE = 'anonymous'
     environment.CONVEX_ALLOW_ANONYMOUS = 'true'
+  } else if (
+    command === 'deploy' &&
+    !options.developmentOnly &&
+    options.expectedAuthorityDigest === undefined &&
+    !(await authorityFileExists(cwd))
+  ) {
+    assertBuildDeployArguments(commandArguments)
+    environment = await buildEnvironmentKeyDeploy(cwd, inherited)
+    convexArguments = [command, ...commandArguments]
   } else if (command && FILE_BOUND_COMMANDS.has(command)) {
     assertFileBoundArguments(commandArguments)
     const authorityFile = await readAuthorityFile(cwd)
@@ -389,6 +474,15 @@ export async function resolveConvexInvocation(
     ) {
       throw new Error(
         '.env.local names another deployment than the one you confirmed. Run the command again.',
+      )
+    }
+    // A key of the same deployment is no conflict: a build can write its key into .env.local.
+    const environmentKey = TOKEN_SELECTORS.find(
+      (name) => hasValue(inherited, name) && inherited[name]!.split('|')[0] !== authority.label,
+    )
+    if (command === 'deploy' && environmentKey) {
+      throw new Error(
+        `Two deployments are selected: ${environmentKey} is set in the environment, and .env.local names ${authority.label}. Unset ${environmentKey} to deploy to the deployment in .env.local, or remove .env.local to use the key.`,
       )
     }
     const deploymentKey = TOKEN_SELECTORS.map((name) => authorityFile[name]).find(Boolean)
@@ -436,6 +530,15 @@ export async function runConvexCommand(
 ): Promise<number> {
   if (arguments_.length === 1 && (arguments_[0] === '--help' || arguments_[0] === '-h')) {
     console.log(usage())
+    return 0
+  }
+  const inherited = options.inheritedEnvironment ?? process.env
+  // Before .env.local is looked at: an earlier build step can write that file with a production key.
+  if (arguments_[0] === 'deploy' && isVercelNonProductionBuild(inherited)) {
+    assertBuildDeployArguments(arguments_.slice(1))
+    console.log(
+      `[better-convex-nuxt] Convex is not deployed: this is not a Vercel production build (VERCEL_ENV is ${inherited.VERCEL_ENV || 'not set'}).`,
+    )
     return 0
   }
   const invocation = await resolveConvexInvocation(arguments_, options)
