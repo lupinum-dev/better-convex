@@ -813,10 +813,21 @@ test('work an approved request scheduled runs under the approval, for an hour', 
   const recorded = (await s.t.run((ctx) => ctx.db.get(s.p[0]!)))!.name
   expect(JSON.parse(recorded)).toEqual({ kind: 'agent', caller: s.caller })
   // Codex round 3: other work of the same agent, naming the approval within the hour, is refused;
-  // only the work the request scheduled carries the token.
+  // only the work the request scheduled carries the token. The real token does not help the agent
+  // of someone else, here of another owner of the same org.
+  const olgas = {
+    ...(await grantMcp(s.t, 'olga', ['projects:read', 'projects:write'])),
+    expiresAt: s.principal.expiresAt,
+  }
   for (const actingAs of [
     { kind: 'agent', caller: s.caller, approvalId: asked.approvalId },
     { kind: 'agent', caller: s.caller, approvalId: asked.approvalId, followUp: 'made-up' },
+    {
+      kind: 'agent',
+      caller: { door: 'mcp', principal: olgas },
+      approvalId: asked.approvalId,
+      followUp: approval.followUp,
+    },
   ]) {
     await expect(
       s.t.mutation(api.ops.archiveRow, { actingAs, input: { projectId: s.p[1] } }),
