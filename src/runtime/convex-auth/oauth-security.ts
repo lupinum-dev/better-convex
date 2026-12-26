@@ -412,22 +412,24 @@ export function hardenOAuthProviderCallbacks(
   return hardened
 }
 
-export function validateResourceIdentifier(identifier: string): void {
+/**
+ * The one URL rule of an MCP resource: https, or http on a loopback host, without
+ * credentials, query, or fragment. `null` for anything else.
+ */
+export function parseMcpResourceUrl(value: string): URL | null {
   let url: URL
   try {
-    url = new URL(identifier)
+    url = new URL(value)
   } catch {
-    invalidConfig()
+    return null
   }
-  if (
-    (url.protocol !== 'https:' && url.protocol !== 'http:') ||
-    url.hash ||
-    url.username ||
-    url.password ||
-    url.href !== identifier
-  ) {
-    invalidConfig()
-  }
+  const secure =
+    url.protocol === 'https:' || (url.protocol === 'http:' && isExactLoopbackHost(url.hostname))
+  return !secure || url.username || url.password || url.search || url.hash ? null : url
+}
+
+export function validateResourceIdentifier(identifier: string): void {
+  if (parseMcpResourceUrl(identifier)?.href !== identifier) invalidConfig()
 }
 
 export function validateOAuthRedirectUris(value: unknown): asserts value is readonly string[] {
@@ -565,12 +567,13 @@ export function assertSafeStoredOAuthResource(
     !emptyValue(resource.refreshTokenTtl) ||
     !emptyValue(resource.signingKeyId) ||
     !emptyValue(resource.customClaims) ||
-    (resource.signingAlgorithm !== undefined && resource.signingAlgorithm !== 'RS256')
+    // `null` is how the adapter stores an omitted field; the provider reads it as unset.
+    (resource.signingAlgorithm != null && resource.signingAlgorithm !== 'RS256')
   ) {
     invalidConfig()
   }
   validateResourceIdentifier(resource.identifier)
-  if (resource.accessTokenTtl !== undefined) {
+  if (resource.accessTokenTtl != null) {
     if (
       !Number.isSafeInteger(resource.accessTokenTtl) ||
       (resource.accessTokenTtl as number) <= 0 ||
@@ -579,7 +582,7 @@ export function assertSafeStoredOAuthResource(
       invalidConfig()
     }
   }
-  validateScopeSubset(resource.allowedScopes, allowedScopes, false)
+  validateScopeSubset(resource.allowedScopes ?? undefined, allowedScopes, false)
 }
 
 export function assertSafeStoredOAuthClientResource(

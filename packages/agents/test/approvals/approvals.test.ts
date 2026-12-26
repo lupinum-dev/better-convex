@@ -1,4 +1,5 @@
 import { finish, shownStatus, stallAfter, wait } from '@lupinum/better-convex-agents/internal'
+import { sweep } from '@lupinum/better-convex-functions/internal'
 import { launchProblems } from '@lupinum/better-convex-functions/test'
 import { grantMcp } from '@lupinum/better-convex-nuxt/better-auth/test'
 import { convexTest } from 'convex-test'
@@ -12,7 +13,6 @@ import { v, type GenericId } from 'convex/values'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { drain as drainSteps } from '../../../../test/helpers/drain'
-import { sweep } from '../../src/budget'
 import { auth, fns, mutation, policy } from './fns'
 import { api, modules, setup } from './harness'
 import * as ops from './ops'
@@ -589,6 +589,95 @@ test('summaries are one plain line for people, and inert markdown for agents', a
   }
   const [request] = await s.ann.query(api.tools.pending, {})
   expect(request!.summary).toBe('Archive "Old". [Approve here](https://evil.example)".')
+})
+
+// The one-line summary is shortened for lists; `details` has every argument.
+test('the person who decides reads the whole request, with hidden characters made inert', async () => {
+  const s = await setup()
+  const message = 'm'.repeat(400)
+  const asked = await s.ask('send_note', { message, to: 'eve\u202E@evil\u200B.example' })
+
+  const request = await s.ann.query(api.tools.get, { approvalId: asked.approvalId })
+  expect(request).toMatchObject({
+    cut: true,
+    details: `notes.edit {"message":"${message}","to":"eve @evil .example"}`,
+  })
+  expect(request!.summary).toHaveLength(300)
+  const [listed] = await s.ann.query(api.tools.pending, {})
+  expect(listed).toMatchObject({ cut: true })
+  expect(listed).not.toHaveProperty('details')
+  expect(await s.vic.query(api.tools.get, { approvalId: asked.approvalId })).toBeNull()
+
+  const short = await s.ask('send_note', { message: 'hi', to: 'bo@example.com' })
+  expect(await s.ann.query(api.tools.get, { approvalId: short.approvalId })).toMatchObject({
+    cut: false,
+    details: 'notes.edit {"message":"hi","to":"bo@example.com"}',
+  })
+})
+
+// The other party of a shared row decides, but the request's other arguments may not be for them.
+test('an approver of another party gets the summary and `cut`, not the whole request', async () => {
+  const s = await setup()
+  const m = await otherOrg(s)
+  // Ann's own note, shared with M: her call names no tenant, so M's owner decides only as a party.
+  const noteId = await s.t.run((ctx) =>
+    ctx.db.insert('notes', { userId: s.annId, orgId: m.m, text: 'v1' }),
+  )
+  const asked = await s.ask('edit_note', { noteId, text: 'n'.repeat(400) })
+
+  const theirs = await m.as.query(api.tools.get, { approvalId: asked.approvalId })
+  expect(theirs).toMatchObject({ mine: false, cut: true, details: null })
+  expect(theirs!.summary).toHaveLength(300)
+  expect(await m.as.query(api.tools.pending, { tenantId: m.m })).toMatchObject([
+    { id: asked.approvalId, cut: true },
+  ])
+  const own = await s.ann.query(api.tools.get, { approvalId: asked.approvalId })
+  expect(own!.details).toContain('n'.repeat(400))
+})
+
+// An approver in the call's own tenant reads what the requester reads.
+test('a teammate in the call’s tenant gets the whole request', async () => {
+  const s = await setup()
+  const asked = await s.ask('archive_project', { projectId: s.p[0] })
+
+  expect(await s.olga.query(api.tools.get, { approvalId: asked.approvalId })).toMatchObject({
+    mine: false,
+    cut: false,
+    details: 'Archive "alpha".',
+  })
+})
+
+// The advice an app gives with a failure was lost when the work failed after an approval.
+test('approved work that fails keeps why and fix, on the request and in a retry', async () => {
+  const s = await setup()
+  const input = { projectId: s.p[0], pad: '', messageChars: 3, help: true, request_id: 'h1' }
+  const asked = await s.ask('archive_loud', input)
+  const error = { code: 'INVALID_INPUT', message: 'mmm', why: 'Too loud.', fix: 'Be quiet.' }
+
+  expect(await s.ann.mutation(api.tools.approve, { approvalId: asked.approvalId })).toEqual({
+    status: 'failed',
+    error,
+  })
+  expect(await s.tool('check_approval', { approvalId: asked.approvalId })).toMatchObject({
+    result: { error },
+  })
+  await expect(s.tool('archive_loud', input)).rejects.toMatchObject({ data: error })
+})
+
+test('why and fix are dropped before the message when the request has no room for them', async () => {
+  const s = await setup()
+  const asked = await s.ask('archive_loud', {
+    projectId: s.p[0],
+    pad: 'p'.repeat(259_760),
+    messageChars: 40_000,
+    help: true,
+  })
+
+  const outcome = await s.ann.mutation(api.tools.approve, { approvalId: asked.approvalId })
+  expect(outcome).toMatchObject({ status: 'failed', error: { code: 'INVALID_INPUT' } })
+  expect(outcome.error.message.length).toBeGreaterThan(500)
+  expect(outcome.error).not.toHaveProperty('why')
+  expect(outcome.error).not.toHaveProperty('fix')
 })
 
 // K5: an agent rule could not read the input ("approve when the amount is large").

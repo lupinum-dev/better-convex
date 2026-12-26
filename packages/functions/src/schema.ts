@@ -3,7 +3,12 @@ import { v, type VObject } from 'convex/values'
 
 import { actorRecordValidator, agentCallerValidator } from './actor'
 
-const failure = v.object({ code: v.string(), message: v.string() })
+const failure = v.object({
+  code: v.string(),
+  message: v.string(),
+  why: v.optional(v.string()),
+  fix: v.optional(v.string()),
+})
 
 /** The library's tables. Spread them into the app schema. */
 export const libraryTables = {

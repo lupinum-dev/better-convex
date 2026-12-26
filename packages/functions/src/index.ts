@@ -10,19 +10,7 @@ export {
   type Plan,
   type TenantOf,
 } from './functions'
-export {
-  definePolicy,
-  can,
-  consentScopes,
-  type Policy,
-  type ActionOf,
-  type RoleOf,
-  type ScopeOf,
-  type PublicActionOf,
-  type AgentRule,
-  type Approvers,
-  type Limit,
-} from './policy'
+export * from './policy-entry'
 export {
   tenant,
   owner,

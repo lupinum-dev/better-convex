@@ -56,7 +56,7 @@ export async function admitOAuthRefresh(
   const clientId = row.clientId
   const userId = row.userId
   const identifier = row.resources[0]!
-  const [client, resource, link, consent] = await Promise.all([
+  const [client, resource, link, consents] = await Promise.all([
     ctx.db
       .query('oauthClient')
       .withIndex('clientId', (q) => q.eq('clientId', clientId))
@@ -72,11 +72,13 @@ export async function admitOAuthRefresh(
         equalityRange(['clientId', clientId], ['resourceId', identifier]),
       )
       .unique(),
+    // Not unique in the database: a duplicate denies renewal, like the live check.
     ctx.db
       .query('oauthConsent')
       .withIndex('clientId_userId', equalityRange(['clientId', clientId], ['userId', userId]))
-      .unique(),
+      .take(2),
   ])
+  const consent = consents.length === 1 ? consents[0] : undefined
   if (
     !client ||
     client.disabled === true ||

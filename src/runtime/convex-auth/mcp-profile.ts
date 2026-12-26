@@ -1,5 +1,9 @@
-import { validateOAuthScopes, type PinnedOAuthProviderProfile } from './oauth-security'
-import { isExactLoopbackHost, requireAuthOrigin } from './origin'
+import {
+  parseMcpResourceUrl,
+  validateOAuthScopes,
+  type PinnedOAuthProviderProfile,
+} from './oauth-security'
+import { requireAuthOrigin } from './origin'
 
 /** MCP hosts with a reviewed redirect URI preset. */
 export type BetterConvexMcpHost = 'chatgpt' | 'claude'
@@ -77,22 +81,13 @@ function validatePage(value: unknown, name: string): string {
 }
 
 function validateAbsoluteResource(value: string): URL {
-  let url: URL
   try {
-    url = new URL(value)
+    new URL(value)
   } catch {
     throw configError('requires "oauth.mcp.resource" to be a path or an absolute URL')
   }
-  if (
-    (url.protocol !== 'https:' &&
-      !(url.protocol === 'http:' && isExactLoopbackHost(url.hostname))) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    url.pathname === '/' ||
-    url.href !== value
-  ) {
+  const url = parseMcpResourceUrl(value)
+  if (!url || url.pathname === '/' || url.href !== value) {
     throw configError(
       'requires "oauth.mcp.resource" to be a canonical https URL with a path and no query or fragment',
     )

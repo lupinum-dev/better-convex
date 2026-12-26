@@ -355,4 +355,31 @@ describe('OAuth operators with real Better Auth', () => {
     })
     expect(await rows('oauthClientResource')).toEqual([])
   })
+
+  // Catches: the profile update also repairing, or writing next to, a security field.
+  it.each<[string, Record<string, unknown>]>([
+    ['disabled', { disabled: true }],
+    ['DPoP-bound', { dpopBoundAccessTokensRequired: true }],
+    ['another algorithm', { signingAlgorithm: 'ES256' }],
+    ['another lifetime', { accessTokenTtl: 900 }],
+  ])('refuses a stored resource that is %s and leaves it unchanged', async (_name, update) => {
+    const { test, auth, rows } = setup()
+    await test.action(async (ctx) => auth.oauthOperator.createPublicClient(ctx, clientInput))
+    await test.mutation(component.adapter.updateOne, {
+      model: 'oauthResource',
+      where: [{ field: 'identifier', value: clientInput.resource!.identifier }],
+      update,
+    })
+    const stored = await rows('oauthResource')
+    await expect(
+      test.action(async (ctx) =>
+        auth.oauthOperator.createPublicClient(ctx, {
+          ...clientInput,
+          resource: { ...clientInput.resource!, name: 'Renamed' },
+        }),
+      ),
+    ).rejects.toThrow(/^AUTH_OAUTH_RESOURCE_PROFILE_INVALID$/u)
+    expect(await rows('oauthResource')).toEqual(stored)
+    expect(await rows('oauthClient')).toHaveLength(1)
+  })
 })

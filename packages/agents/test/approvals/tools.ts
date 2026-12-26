@@ -39,6 +39,7 @@ export const {
   housekeeping,
   rename_later,
   retitle_project,
+  send_note,
 } = tools.functions
 
 export const { pending, get, approve, decline } = tools.approvals

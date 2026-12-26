@@ -218,17 +218,6 @@ export const mutants: Mutant[] = [
   },
   // T5: the agents type tests run tsc on a copy of the sources, with the row applied to the copy.
   {
-    // V5: the internals stay off the result, or an app's declaration file must name their type.
-    id: 'C8-declarations-internals',
-    guards: 'C8',
-    file: 'packages/agents/src/tools.ts',
-    find: 'markTools({ functions, catalog, approvals, activity, disconnected, uploads }',
-    replace:
-      'markTools({ functions, catalog, approvals, activity, disconnected, uploads, kit: internalsOf(fns) as Internals }',
-    kills: [`${A}/types.test.ts > the app type-checks and emits declarations`],
-    projects: ['agents'],
-  },
-  {
     id: 'C2-summary-runs-queries',
     guards: 'C2',
     file: 'packages/functions/src/functions.ts',
@@ -983,7 +972,7 @@ export const mutants: Mutant[] = [
     id: 'S18-parties',
     guards: 'S18',
     file: 'packages/agents/src/tools.ts',
-    find: 'for (const party of parties) if (await approverIn(party.tenantId)) return true',
+    find: "for (const party of parties) if (await approverIn(party.tenantId)) return 'party' as const",
     replace: 'void parties',
     kills: [
       `${A}/approvals/approvals.test.ts > an approver decides a request only when every row it touches is of the approver’s tenant`,
@@ -1003,7 +992,7 @@ export const mutants: Mutant[] = [
     id: 'S18-call-tenant',
     guards: 'S18',
     file: 'packages/agents/src/tools.ts',
-    find: 'if (row.tenantId !== undefined && (await approverIn(row.tenantId))) return true',
+    find: "if (row.tenantId !== undefined && (await approverIn(row.tenantId))) return 'full' as const",
     replace: '',
     kills: [
       `${A}/approvals/approvals.test.ts > a co-owner may decide a request through \`approvers\`; a viewer may not`,
@@ -1036,7 +1025,7 @@ export const mutants: Mutant[] = [
     id: 'S18-get',
     guards: 'S18',
     file: 'packages/agents/src/tools.ts',
-    find: 'if (!row || !(await mayDecide(ctx, actor, row))) return null',
+    find: 'if (!row || !may) return null',
     replace: 'if (!row) return null',
     kills: [
       `${A}/approvals/approvals.test.ts > an approver decides a request only when every row it touches is of the approver’s tenant`,
@@ -1939,7 +1928,7 @@ export const mutants: Mutant[] = [
   {
     id: 'P-housekeeping-bounded-cleanup',
     guards: 'housekeeping',
-    file: 'packages/agents/src/budget.ts',
+    file: 'packages/functions/src/budget.ts',
     find: 'export const sweep = { rows: 100, bytes: 4 * 1024 * 1024 }',
     replace: 'export const sweep = { rows: 1_000_000, bytes: 2 ** 40 }',
     kills: [
@@ -2466,8 +2455,8 @@ export const mutants: Mutant[] = [
     id: 'P-r3-approve-error-ceiling',
     guards: 'approve failure size',
     file: 'packages/agents/src/tools.ts',
-    find: 'if (message.length > maxErrorMessageChars) message = cut(maxErrorMessageChars)',
-    replace: 'if (false) message = cut(maxErrorMessageChars)',
+    find: 'let message = ellipsize(reason.message, maxErrorMessageChars)',
+    replace: 'let message = reason.message',
     kills: [
       `${A}/approvals/approvals.test.ts > a failure with a small request and a 200,000-character message is stored with a bounded message`,
     ],

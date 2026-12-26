@@ -1,8 +1,10 @@
-import type { LibraryDataModel } from '@lupinum/better-convex-functions/internal'
+import {
+  within,
+  type Budget,
+  type LibraryDataModel,
+} from '@lupinum/better-convex-functions/internal'
 import { makeFunctionReference, type GenericMutationCtx } from 'convex/server'
 import type { GenericId } from 'convex/values'
-
-import { within, type Budget } from './budget'
 
 /**
  * Where an in-app agent run stands, shared by the agent, the approval

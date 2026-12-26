@@ -4,8 +4,8 @@ import { getConvexSize, type Value } from 'convex/values'
  * What one background step reads at most, about: far inside Convex's limits
  * (16 MiB and 32,000 documents), even when every row is near the 1 MiB
  * document limit. A step checks the budget before each read, so it may go
- * over by the documents of one read step (at most a few MiB). The same idea as
- * the agents package's housekeeping budget; the packages do not import each other.
+ * over by the documents of one read step (at most a few MiB). The agents
+ * package's housekeeping and lists use it too.
  */
 export const sweep = { rows: 100, bytes: 4 * 1024 * 1024 }
 

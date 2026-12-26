@@ -15,4 +15,5 @@ export {
   type PublicActionOf,
   type AgentRule,
   type Approvers,
+  type Limit,
 } from './policy'

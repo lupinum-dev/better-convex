@@ -1,11 +1,4 @@
-import {
-  fail,
-  oneLine,
-  type Actor,
-  type ErrorCode,
-  type Policy,
-  type TenantRef,
-} from '@lupinum/better-convex-functions'
+import { fail, oneLine, type Policy, type TenantRef } from '@lupinum/better-convex-functions'
 import {
   actorRecord,
   agentCallerValidator,
@@ -22,6 +15,7 @@ import {
   idsIn,
   inertMarkdown,
   isIdOf,
+  isMissingFunction,
   jsonOf,
   internalsOf,
   newSeen,
@@ -37,14 +31,19 @@ import {
   toolNamePattern,
   unsendable,
   type AgentCaller,
+  type Internals,
   type LibraryDataModel,
   type Operation,
   type Plan,
   type Seen,
   type ToolSpec,
+  readBudget,
   readOnly,
+  sweep,
   uploadClaimMs,
   uploadLinkMs,
+  within,
+  type Budget,
 } from '@lupinum/better-convex-functions/internal'
 import {
   internalMutationGeneric,
@@ -59,7 +58,6 @@ import {
 import { getConvexSize, v, type GenericId, type Value } from 'convex/values'
 
 import type { McpPrincipal } from './access'
-import { readBudget, sweep, within, type Budget } from './budget'
 import { cancelOpen, cancelRequests, finish, shownStatus, stallAfter, wake } from './runs'
 import {
   checkUploads,
@@ -77,51 +75,6 @@ type Ctx = GenericQueryCtx<any>
 type MCtx = GenericMutationCtx<any>
 type Lib = GenericMutationCtx<LibraryDataModel>['db']
 type ToolOp = Operation & { tool: ToolSpec<string, any> }
-type Agent = Extract<Actor<{ _id: string }>, { kind: 'agent' }>
-
-/** The internals of `defineFunctions(...)` the tools need. */
-interface Internals {
-  person(ctx: Ctx): Promise<Extract<Actor<{ _id: string }>, { kind: 'person' }>>
-  agent(ctx: Ctx, caller: AgentCaller, options?: { approved?: boolean }): Promise<Agent>
-  authorize(
-    ctx: Ctx,
-    op: Pick<Operation, 'action' | 'args'>,
-    actor: Actor<{ _id: string }>,
-    input: Record<string, unknown>,
-    /** What the call's event knows: the check adds the actor, the tenant and the rows written. */
-    event?: Seen,
-  ): Promise<{
-    decision: 'allow' | 'approve'
-    tenant: TenantRef | undefined
-    rows: Map<string, Record<string, unknown> | null>
-    settle: <T>(value: T) => T
-    /** Writes the audit row of this call, when the policy audits its action. */
-    record(): Promise<void>
-    mayWrite(table: string, row: Record<string, unknown>): Promise<boolean>
-    /** The rows this call wrote through its checked `db`. */
-    written: ReadonlySet<string>
-    ctx: any
-  }>
-  lib(ctx: { db: unknown }): Lib
-  tenants: {
-    refOf(db: unknown, value: unknown): TenantRef | undefined
-    rowTenant(db: unknown, table: string, row: Record<string, unknown>): TenantRef | undefined
-    tenantFieldsOf: Map<string, readonly string[]>
-    tableOf(db: unknown, id: string): string | undefined
-  }
-  roleOf(ctx: Ctx, user: { _id: string }, tenant: TenantRef): Promise<string | null>
-  /**
-   * Runs one call and writes its event with `observe`, as `defineFunctions` does. An `inner`
-   * call runs in its caller's transaction, whose event covers it.
-   */
-  observed<T>(
-    kind: 'query' | 'mutation',
-    action: string,
-    event: Seen,
-    run: () => Promise<T>,
-    inner?: boolean,
-  ): Promise<T>
-}
 
 /** One tool as a door publishes it. */
 export interface CatalogEntry {
@@ -157,25 +110,34 @@ const maxSeen = 500
  * document limit also leaves room for the decision.
  */
 const maxApprovalBytes = 256 * 1024
-/** An app's failure message is kept this long (characters) on the request and in the activity. */
+/** An app's failure texts (`message`, `why`, `fix`) are kept this long (characters) each. */
 const maxErrorMessageChars = 2_000
 
+const ellipsize = (text: string, chars: number) =>
+  text.length > chars ? `${text.slice(0, Math.max(0, chars - 1))}…` : text
+
 /**
- * The failure as stored: the message cut with an ellipsis to the ceiling and to the bytes the
- * decided request still has room for, so storing it cannot exceed the document limit.
+ * The failure as stored: the texts cut with an ellipsis to the ceiling, and the message also to
+ * the bytes the decided request still has room for, so storing it cannot exceed the document
+ * limit. `why` and `fix` are kept only when they fit in that room beside the message.
  */
-function boundedFailure(
-  reason: { code: string; message: string },
-  roomBytes: number,
-): { code: string; message: string } {
-  let message = reason.message
-  const cut = (chars: number) => `${reason.message.slice(0, Math.max(0, chars - 1))}…`
-  if (message.length > maxErrorMessageChars) message = cut(maxErrorMessageChars)
+function boundedFailure(reason: ToolFailure, roomBytes: number): ToolFailure {
+  let message = ellipsize(reason.message, maxErrorMessageChars)
   // A character takes at most 3 bytes, so cutting over/3 characters never cuts too much.
   while (message.length > 1 && getConvexSize(message) > roomBytes) {
-    message = cut(message.length - Math.ceil((getConvexSize(message) - roomBytes) / 3))
+    message = ellipsize(
+      reason.message,
+      message.length - Math.ceil((getConvexSize(message) - roomBytes) / 3),
+    )
   }
-  return { code: reason.code, message: getConvexSize(message) > roomBytes ? '' : message }
+  const bounded = { code: reason.code, message: getConvexSize(message) > roomBytes ? '' : message }
+  const helped = {
+    ...bounded,
+    ...(reason.why && { why: ellipsize(reason.why, maxErrorMessageChars) }),
+    ...(reason.fix && { fix: ellipsize(reason.fix, maxErrorMessageChars) }),
+  }
+  const added = getConvexSize(helped) - getConvexSize({ code: reason.code, message: '' })
+  return added <= roomBytes ? helped : bounded
 }
 
 /** A result too large to keep for replay. */
@@ -211,8 +173,7 @@ export function toolFailure(error: unknown): ToolFailure {
       message: 'Someone changed the same data at the same moment. Try again.',
     }
   }
-  // Convex: "Could not find function for 'x:y'"; convex-test: "... but there is no such export".
-  if (/Could not find (?:public )?function|there is no such export/i.test(message)) {
+  if (isMissingFunction(error)) {
     console.error(
       'tool failed: its function does not exist. `defineTools(..., { functions })` must be internal.<the module that calls defineTools>, ' +
         'and that module must export every tool function.',
@@ -303,7 +264,7 @@ export function defineTools(
   },
 ) {
   const { policy } = fns
-  const { person, agent, authorize, lib, tenants, roleOf, observed } = internalsOf(fns) as Internals
+  const { person, agent, authorize, lib, tenants, roleOf, observed } = internalsOf(fns)
   /** A handler with its call event: `event` collects what the event shows. */
   const withEvent =
     <C, A, R>(
@@ -429,7 +390,13 @@ export function defineTools(
               sawActor(event, actor)
               const checkedInput = inputOf(ctx, { args: toolArgs(op) }, raw)
               const input = paged ? fromCursor(checkedInput) : checkedInput
-              const { ctx: checked, settle } = await authorize(ctx, op, actor, input, event)
+              const {
+                ctx: checked,
+                decision,
+                settle,
+              } = await authorize(ctx, op, actor, input, event)
+              // A query cannot wait for a person, so it runs only on a plain "allow".
+              if (decision !== 'allow') fail('FORBIDDEN', `You may not ${op.action} here.`)
               const hasCursor =
                 paged && (input.paginationOpts as { cursor: string | null }).cursor !== null
               const result = await Promise.resolve(op.handler(checked, input)).catch(
@@ -623,8 +590,9 @@ export function defineTools(
                     fail('APPROVAL_DECLINED', 'A person declined this request.')
                   if (earlier.status === 'failed') {
                     // Stored by `approve` from a coded failure: its code is an ErrorCode.
-                    const reason = earlier.result as { code: ErrorCode; message: string }
-                    fail(reason.code, reason.message)
+                    const reason = earlier.result as ToolFailure
+                    // The type wants a code that takes help; `fail` drops it for the others.
+                    fail(reason.code as 'INVALID_INPUT', reason.message, reason)
                   }
                   return { status: 'done' as const, result: earlier.result }
                 }
@@ -1027,16 +995,16 @@ export function defineTools(
   }
 
   /**
-   * May this person decide this request? The person the agent acts for, or an
-   * approver role in its tenant, or, with `sharedRows`, in one of its parties
-   * (`partiesOf`).
+   * May this person decide this request? `'full'`: the person the agent acts for, or an
+   * approver role in its tenant; they read the whole request. `'party'`: only, with
+   * `sharedRows`, an approver role in one of its parties (`partiesOf`); they read the summary.
    */
   async function mayDecide(
     ctx: Ctx,
     actor: { user: { _id: string } },
     row: LibraryDataModel['approvals']['document'],
   ) {
-    if (row.requester.userId === actor.user._id) return true
+    if (row.requester.userId === actor.user._id) return 'full' as const
     const approvers = approversFor(policy, row.action)
     if (approvers.roles.length === 0) return false
     const approverIn = async (tenantId: string) => {
@@ -1044,13 +1012,13 @@ export function defineTools(
       const role = tenant ? await roleOf(readOnly(ctx), actor.user, tenant) : null
       return role !== null && approvers.roles.includes(role)
     }
-    if (row.tenantId !== undefined && (await approverIn(row.tenantId))) return true
+    if (row.tenantId !== undefined && (await approverIn(row.tenantId))) return 'full' as const
     if (!approvers.sharedRows) return false
     const parties = await lib(ctx)
       .query('approvalParties')
       .withIndex('by_approval', (q) => q.eq('approvalId', row._id))
       .collect()
-    for (const party of parties) if (await approverIn(party.tenantId)) return true
+    for (const party of parties) if (await approverIn(party.tenantId)) return 'party' as const
     return false
   }
 
@@ -1137,9 +1105,14 @@ export function defineTools(
   const resume = (ctx: MCtx, caller: AgentCaller) =>
     caller.door === 'app' ? wake(lib(ctx), ctx.scheduler, caller.runId) : undefined
 
+  /** The plan's summary (without a plan: the action and input), made inert like `summary` but uncut. */
+  const fullText = (row: LibraryDataModel['approvals']['document']) =>
+    oneLine((row.plan as Plan | undefined)?.summary ?? row.summary, Infinity)
+
   const requestView = (row: LibraryDataModel['approvals']['document'], mine: boolean) => ({
     id: row._id,
     summary: row.summary,
+    cut: fullText(row) !== row.summary,
     tool: row.tool,
     requester: row.requester,
     expiresAt: row.expiresAt,
@@ -1222,10 +1195,12 @@ export function defineTools(
             sawActor(event, actor)
             const id = lib(ctx).normalizeId('approvals', approvalId)
             const row = id && (await lib(ctx).get(id))
-            if (!row || !(await mayDecide(ctx, actor, row))) return null
+            const may = row && (await mayDecide(ctx, actor, row))
+            if (!row || !may) return null
             const status = requestStatus(row)
             return {
               ...requestView(row, row.requester.userId === actor.user._id),
+              details: may === 'full' ? fullText(row) : null,
               status,
               error: row.error ?? null,
             }
@@ -1248,7 +1223,7 @@ export function defineTools(
               | { status: 'approved' }
               | {
                   status: 'failed'
-                  error: { code: string; message: string }
+                  error: ToolFailure
                   /** After STALE: the same call asked again on the current data, waiting for a person. */
                   next?: GenericId<'approvals'>
                 }

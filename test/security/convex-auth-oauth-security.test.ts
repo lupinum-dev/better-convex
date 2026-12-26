@@ -306,6 +306,18 @@ describe('fixed OAuth provider profile', () => {
 })
 
 describe('stored OAuth beta inventory', () => {
+  // The adapter stores an omitted nullable field as `null`, and the provider reads it as unset.
+  it.each(['accessTokenTtl', 'allowedScopes', 'signingAlgorithm'])(
+    'accepts a stored resource whose %s is null like an omitted one',
+    (field) => {
+      for (const value of [null, undefined]) {
+        expect(() =>
+          assertSafeStoredOAuthResource(storedResource({ [field]: value }), scopes),
+        ).not.toThrow()
+      }
+    },
+  )
+
   it('accepts only explicit confidential-basic and public-none profiles', () => {
     expect(() => assertSafeStoredOAuthClient(storedClient(), scopes)).not.toThrow()
     expect(() => assertSafeStoredOAuthClient(storedPublicClient(), scopes)).not.toThrow()

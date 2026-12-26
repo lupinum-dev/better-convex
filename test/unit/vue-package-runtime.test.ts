@@ -747,6 +747,97 @@ describe('better-convex-vue package runtime', () => {
     stop()
   })
 
+  it.each<[string, 'skip' | object, boolean]>([
+    ['skip', 'skip', true],
+    ['manual', {}, false],
+  ])(
+    'stays idle for a %s query and list when authentication fails',
+    (blockedBy, args, immediate) => {
+      const host = attachedRuntime('alice')
+      const { state, stop } = mount(host, () => ({
+        query: useConvexQuery(queryRef('notes:blocked'), args as never, { immediate }),
+        list: useConvexPaginatedQuery(paginatedRef('notes:blockedPaginated'), args as never, {
+          initialNumItems: 1,
+          immediate,
+        }),
+      }))
+
+      host.emit({ error: normalizeConvexError(new Error('private authentication detail')) })
+
+      for (const handle of [state.query, state.list]) {
+        expect(handle.status.value).toBe('idle')
+        expect(handle.error.value).toBeUndefined()
+        expect(handle.blockedBy.value).toBe(blockedBy)
+      }
+      stop()
+    },
+  )
+
+  // Both composables answer a failure the same way; `old` says which earlier result stays.
+  it.each<[string, { newArgs: boolean; keepPreviousData: boolean; old: boolean }]>([
+    ['a loaded result then fails', { newArgs: false, keepPreviousData: false, old: true }],
+    ['new arguments fail', { newArgs: true, keepPreviousData: false, old: false }],
+    ['new arguments fail, keeping previous', { newArgs: true, keepPreviousData: true, old: true }],
+  ])('reports the same stale state for a query and a list when %s', (_name, row) => {
+    const host = attachedRuntime('alice')
+    const owner = ref('a')
+    const args = () => ({ owner: owner.value })
+    const { state, stop } = mount(host, () => ({
+      query: useConvexQuery(queryRef<{ owner: string }>('notes:stale'), args, {
+        keepPreviousData: row.keepPreviousData,
+      }),
+      list: useConvexPaginatedQuery(paginatedRef<{ owner: string }>('notes:staleList'), args, {
+        initialNumItems: 1,
+        keepPreviousData: row.keepPreviousData,
+      }),
+    }))
+    const page = { page: [{ id: 'old' }], continueCursor: '', isDone: true }
+    for (const subscription of host.active()) {
+      subscription.emit('paginationOpts' in subscription.args ? page : page.page)
+    }
+
+    if (row.newArgs) owner.value = 'b'
+    for (const subscription of host.active()) subscription.fail(new Error('failed'))
+
+    for (const handle of [state.query, state.list]) {
+      expect(handle.status.value).toBe('error')
+      expect(handle.data.value).toEqual(row.old ? [{ id: 'old' }] : undefined)
+      expect(handle.isStale.value).toBe(row.old)
+    }
+
+    // Skip, restart and another identity still drop the old result.
+    host.emit({ identityKey: 'user:bob', identityGeneration: 2 })
+    for (const handle of [state.query, state.list]) {
+      expect(handle.data.value).toBeUndefined()
+      expect(handle.isStale.value).toBe(false)
+    }
+    stop()
+  })
+
+  it.each<[string, string | null]>([
+    ['the same cursor', null],
+    ['another cursor', 'other'],
+  ])('drops the previous list on restart at %s, also when it then fails', (_name, cursor) => {
+    const host = attachedRuntime('alice')
+    const { state: list, stop } = mount(host, () =>
+      useConvexPaginatedQuery(
+        paginatedRef('notes:restarted'),
+        {},
+        { initialNumItems: 1, keepPreviousData: true },
+      ),
+    )
+    host.subscriptions[0]!.emit({ page: [{ id: 'old' }], continueCursor: '', isDone: true })
+
+    list.restart(cursor)
+    expect(list.data.value).toBeUndefined()
+    host.active()[0]!.fail(new Error('failed'))
+
+    expect(list.status.value).toBe('error')
+    expect(list.data.value).toBeUndefined()
+    expect(list.isStale.value).toBe(false)
+    stop()
+  })
+
   it('exposes the official object-form pagination state without adapter mechanics', () => {
     const host = attachedRuntime('alice')
     const { state: query, stop } = mount(host, () =>

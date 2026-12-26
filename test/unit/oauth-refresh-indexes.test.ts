@@ -70,6 +70,9 @@ function indexedDb() {
             filter() {
               throw new Error(`UNINDEXED_FILTER:${table}.${index}`)
             },
+            async take(count: number) {
+              return matches.slice(0, count)
+            },
             async unique() {
               if (matches.length > 1) throw new Error(`NOT_UNIQUE:${table}.${index}`)
               return matches[0] ?? null

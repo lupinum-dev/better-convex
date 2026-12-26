@@ -1,5 +1,7 @@
+import { v } from 'convex/values'
 import { expect, test } from 'vitest'
 
+import { defineFunctions } from '../src/functions'
 import { can, decide, definePolicy, type Asker } from '../src/policy'
 
 const policy = definePolicy({
@@ -184,6 +186,34 @@ test('an agent rule that is null asks a person', () => {
     }),
   ).toBe('approve')
 })
+
+// A query cannot wait for approval, and a misspelled rule means "ask a person": it must not be
+// built as if it allowed the read.
+test.each([['approve'], ['dney'], [null], [1]])(
+  'a query with the agent rule %s is refused',
+  (rule) => {
+    const fns = defineFunctions({
+      auth: {} as never,
+      policy: definePolicy({
+        actions: ['projects.read'],
+        roles: { owner: ['*'] },
+        scopes: {},
+        agents: { 'projects.read': rule as 'allow' },
+      }),
+      user: async () => null,
+      roleOf: async () => null,
+      rules: {},
+    })
+    expect(() =>
+      fns.query({
+        action: 'projects.read',
+        args: {},
+        returns: v.null(),
+        handler: async () => null,
+      }),
+    ).toThrow(/cannot wait for approval/)
+  },
+)
 
 // A role's patterns that are not a list of action patterns grant nothing: a list that is missing
 // denies, anything else that is not a list of strings throws (the call fails, nothing runs).

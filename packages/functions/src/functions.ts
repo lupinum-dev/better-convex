@@ -73,7 +73,16 @@ import {
 } from './policy'
 import { checkedDb, planReader, readOnly, tenancy, type Rule, type TenantRef } from './rules'
 import type { libraryTables } from './schema'
-import { frozen, idsIn, isIdOf, jsonOf, matches, storable, type ValidatorJson } from './values'
+import {
+  frozen,
+  idsIn,
+  isIdOf,
+  jsonOf,
+  matches,
+  storable,
+  type ValidatorJson,
+  isMissingFunction,
+} from './values'
 
 export type LibraryDataModel = DataModelFromSchemaDefinition<
   SchemaDefinition<typeof libraryTables, true>
@@ -228,18 +237,72 @@ const followUpWindow = 60 * 60_000
 const idsPerCall = 1000
 
 /**
- * What `defineTools` and the agent runtime need from one `defineFunctions`
- * call besides its policy, keyed by its result. Not a property of the result:
+ * What `defineTools` and the agent runtime need from one `defineFunctions` call besides its
+ * policy. The one contract between the two packages: `./internal` exports it.
+ */
+export interface Internals<
+  User extends { _id: string } = { _id: string },
+  Tenant extends TenantRef = TenantRef,
+> {
+  person(ctx: GenericQueryCtx<any>): Promise<Extract<Actor<User>, { kind: 'person' }>>
+  agent(
+    ctx: GenericQueryCtx<any>,
+    caller: AgentCaller,
+    options?: { approved?: boolean },
+  ): Promise<Extract<Actor<User>, { kind: 'agent' }>>
+  authorize(
+    ctx: GenericQueryCtx<any>,
+    /** `kind` says whether the call writes, so whether a missing agent rule asks a person. */
+    op: Pick<Operation, 'kind' | 'action' | 'args' | 'crossTenant'>,
+    actor: Actor<User>,
+    input: Record<string, unknown>,
+    /** What the call's event knows: the check adds the actor, the tenant and the rows written. */
+    event?: Seen,
+  ): Promise<{
+    decision: 'allow' | 'approve'
+    tenant: TenantRef | undefined
+    rows: Map<string, Record<string, unknown> | null>
+    settle: <T>(value: T) => T
+    /** Writes the audit row of this call, when the policy audits its action. */
+    record(): Promise<void>
+    mayWrite(table: string, row: Record<string, unknown>): Promise<boolean>
+    /** The rows this call wrote through its checked `db`. */
+    written: ReadonlySet<string>
+    ctx: any
+  }>
+  lib(ctx: { db: unknown }): GenericMutationCtx<LibraryDataModel>['db']
+  tenants: {
+    refOf(db: unknown, value: unknown): TenantRef | undefined
+    rowTenant(db: unknown, table: string, row: Record<string, unknown>): TenantRef | undefined
+    tenantFieldsOf: Map<string, readonly string[]>
+    tableOf(db: unknown, id: string): string | undefined
+  }
+  roleOf(ctx: GenericQueryCtx<any>, user: User, tenant: Tenant): Promise<string | null>
+  /**
+   * Runs one call and writes its event with `observe`, as `defineFunctions` does. An `inner`
+   * call runs in its caller's transaction, whose event covers it.
+   */
+  observed<T>(
+    kind: 'query' | 'mutation',
+    action: string,
+    event: Seen,
+    run: () => Promise<T>,
+    inner?: boolean,
+  ): Promise<T>
+}
+
+/**
+ * The {@link Internals} of each `defineFunctions` result, keyed by it. Not a property of the result:
  * the declaration file of an app that exports `fns` would have to name its
  * type (V5), and app code has no use for it.
  */
-const kits = new WeakMap<object, unknown>()
+const kits = new WeakMap<object, Internals>()
 
 /** The internals of a `defineFunctions` result, for `defineTools` and the agent runtime. */
-export function internalsOf(fns: object): unknown {
+export function internalsOf(fns: object): Internals {
   if (!kits.has(fns))
     throw new Error('Pass the object defineFunctions returned, not a copy or a part of it.')
-  return kits.get(fns)
+  return kits.get(fns)!
 }
 
 /** The erasure map of an app: one entry per app table, naming a field of that table. */
@@ -602,11 +665,20 @@ export function defineFunctions<
     ctx: Ctx,
     op: Pick<Operation, 'action' | 'crossTenant'> &
       // A public action's check gets the action's arguments as validator JSON: it runs in a mutation of its own.
-      ({ args: PropertyValidators } | { shape: ValidatorJson }) & {
-        /** `action`: the check of a public action, which takes the action's token. */
-        kind?: Operation['kind'] | 'action'
-        /** An internal mutation: it writes, so it is limited and audited like a public one. */
-        writes?: boolean
+      ({ args: PropertyValidators } | { shape: ValidatorJson }) &
+      // One of the two says whether the call writes: a write without an agent rule asks a person.
+      (
+        | {
+            /** `action`: the check of a public action, which takes the action's token. */
+            kind: Operation['kind'] | 'action'
+            writes?: boolean
+          }
+        | {
+            kind?: undefined
+            /** An internal mutation: it writes, so it is limited and audited like a public one. */
+            writes: boolean
+          }
+      ) & {
         /** Buckets an outer operation in this call chain already took a token from. */
         spent?: readonly string[]
         /** Run by an outer operation's `ctx.runMutation` whose audit row takes this call's ids. */
@@ -1122,7 +1194,8 @@ export function defineFunctions<
     assertReachable(spec.action as string)
     assertUnlimited(spec)
     const rule = policy.agents?.[spec.action]
-    if (rule === 'approve' || typeof rule === 'function') {
+    // Anything else means "ask a person" to `decide`, also a misspelling or `null`.
+    if (rule !== undefined && rule !== 'allow' && rule !== 'deny') {
       throw new Error(
         `${spec.action} is a query, so it cannot wait for approval: queries answer at once. ` +
           `Set its agent rule to 'allow' or 'deny', or make the guarded part a mutation.`,
@@ -1562,10 +1635,7 @@ export function defineFunctions<
               input: Object.fromEntries(named.map((name) => [name, values[name]])),
             })
             .catch((error: unknown) => {
-              // Convex: "Could not find public function for 'x:y'"; convex-test: "... there is no such export".
-              const message = error instanceof Error ? error.message : ''
-              if (!/Could not find (?:public )?function|there is no such export/i.test(message))
-                throw error
+              if (!isMissingFunction(error)) throw error
               throw new Error(
                 `${spec.action}: fns.action names ${checkName} as its check, but no module exports it there. ` +
                   'Add `authorizeAction` to `export const { … } = fns` in that module.',
@@ -1740,8 +1810,8 @@ export function defineFunctions<
     action,
     authorizeAction,
   }
-  kits.set(fns, {
-    auth,
+  // Checked with the app's own types; `internalsOf` hands it on with the library's.
+  const kit: Internals<User, TenantOf<DM>> = {
     person,
     agent,
     authorize,
@@ -1756,7 +1826,8 @@ export function defineFunctions<
       run: () => Promise<T>,
       inner = false,
     ) => observed(observe && !inner, kind, action, seen, run),
-  })
+  }
+  kits.set(fns, kit as unknown as Internals)
   type Result = typeof fns &
     (Erasure extends undefined
       ? unknown

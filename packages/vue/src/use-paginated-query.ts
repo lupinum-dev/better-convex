@@ -216,8 +216,8 @@ export function useConvexPaginatedQueryInternal<Query extends PaginatedQueryRefe
     retireBoundaryFirstPage: () => {
       boundaryFirstPage.value = null
     },
-    getBoundaryError: () =>
-      auth === 'none' ? boundaryError.value : (gateError.value ?? boundaryError.value),
+    // As for a query: only a gate that fails reports the identity error.
+    getBoundaryError: () => (gate.value === 'error' ? gateError.value : boundaryError.value),
     setBoundaryError: (error) => {
       boundaryError.value = error
     },
@@ -315,8 +315,12 @@ export function useConvexPaginatedQueryInternal<Query extends PaginatedQueryRefe
       throw new Error('[better-convex-vue] restart cursor must be a string or null')
     }
     releaseHeldLoadMore()
-    if (initialCursor.value === cursor) controller.reset()
-    else initialCursor.value = cursor
+    if (initialCursor.value === cursor) {
+      controller.reset()
+      return
+    }
+    controller.forgetSettledData()
+    initialCursor.value = cursor
   }
   onScopeDispose(() => {
     stop()

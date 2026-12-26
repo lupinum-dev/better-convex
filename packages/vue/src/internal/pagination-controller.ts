@@ -72,6 +72,8 @@ export interface PaginationController<Item> {
    */
   loadMore(numItems: number): Promise<void>
   reset(): void
+  /** Drops the earlier result, before a restart that moves the list to another cursor. */
+  forgetSettledData(): void
   handleIdentityBoundary(input: {
     nextTag: QueryIsolationTag
     previousTag: QueryIsolationTag
@@ -337,16 +339,19 @@ export function createPaginationController<Item>(
     input.isIdle() ? undefined : view.value.items,
   )
 
-  const isStale = computed(() =>
-    computePaginationStale({
-      keepPreviousData: input.keepPreviousData,
-      status: status.value,
-      hasCurrentData: currentData.value !== undefined,
-      hasLastSettledData: lastSettledResults.value !== undefined,
-    }),
+  const isStale = computed(
+    () =>
+      // A gate that does not run the list has no earlier result to show.
+      !input.isIdle() &&
+      computePaginationStale({
+        keepPreviousData: input.keepPreviousData,
+        status: status.value,
+        hasCurrentData: currentData.value !== undefined,
+        hasLastSettledData: lastSettledResults.value !== undefined,
+      }),
   )
   const data = computed<readonly Item[] | undefined>(() =>
-    isStale.value ? lastSettledResults.value : currentData.value,
+    isStale.value ? (currentData.value ?? lastSettledResults.value) : currentData.value,
   )
   const pending = computed(() => status.value === 'pending')
   const isLoadingMore = computed(() => !input.isIdle() && view.value.loadingMore)
@@ -562,6 +567,9 @@ export function createPaginationController<Item>(
     firstPageSettled,
     loadMore,
     reset,
+    forgetSettledData() {
+      lastSettledResults.value = undefined
+    },
     handleIdentityBoundary,
     handleExecutionBoundary,
     dispose,
