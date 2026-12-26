@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.5.1
+
+### Patch Changes
+
+- [#415](https://github.com/lupinum-dev/better-convex/pull/415) [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix token renewal to answer `invalid_grant` instead of a server error when a user has more than one consent record for a client.
+
+- [#415](https://github.com/lupinum-dev/better-convex/pull/415) [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix creating an MCP client after you turn on renewal, add or remove a scope, or change the app name.
+  
+  The stored resource now takes its name and scope limit from the current configuration when the operator creates a client. Existing clients and consents gain nothing. After you remove a scope or turn renewal off, create the clients that hold it again.
+
+- [#415](https://github.com/lupinum-dev/better-convex/pull/415) [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix the `oauthProvider` resource checks to match the access verifier.
+  
+  A resource URL in `resources` must use https, or http on a loopback host, without credentials, query, or fragment. Other URLs now fail at startup; they could not pass token verification before. A resource that omits its lifetime, scopes, or signing algorithm is also accepted when it is stored with `null`.
+
+- [#417](https://github.com/lupinum-dev/better-convex/pull/417) [`1385b24`](https://github.com/lupinum-dev/better-convex/commit/1385b2482841387e8e04a7c6b351d7c35912d1cf) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix sign-in on a bad connection. A page no longer stays signed out until a reload when Convex could not be reached for 10 seconds, when the auth server was away for too long, or when a person clicked "Sign in" twice.
+
+- [#415](https://github.com/lupinum-dev/better-convex/pull/415) [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix a skipped or not-started paginated query to stay `idle` when authentication fails, like a query.
+
+- [#415](https://github.com/lupinum-dev/better-convex/pull/415) [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change `isStale` and `keepPreviousData` of a paginated query to follow the rule of a query when the first page fails.
+  
+  A loaded list that starts to fail now reports `isStale: true`. With `keepPreviousData`, a failure for new arguments keeps the old items in `data`. `restart(cursor)` now drops the old items, like `restart()`.
+- Updated dependencies [[`1385b24`](https://github.com/lupinum-dev/better-convex/commit/1385b2482841387e8e04a7c6b351d7c35912d1cf), [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2), [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2)]:
+  - @lupinum/better-convex-vue@1.5.1
+
 ## 1.5.0
 
 ### Minor Changes
