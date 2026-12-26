@@ -36,6 +36,9 @@ export interface ClaimedUpload {
   sha256: string
 }
 
+/** Upload IDs claimed so far in each transaction, keyed by its database. */
+const claimingIn = new WeakMap<object, Set<string>>()
+
 /**
  * Takes a file the calling actor uploaded through a one-time link
  * (`request_upload` in `@lupinum/better-convex-agents`), so the app can store
@@ -52,9 +55,6 @@ export interface ClaimedUpload {
  *
  * Cost: reads and writes one `uploads` row.
  */
-/** Upload IDs claimed so far in each transaction, keyed by its database. */
-const claimingIn = new WeakMap<object, Set<string>>()
-
 export async function claimUpload(
   ctx: { db: { patch: (...args: never[]) => unknown } },
   uploadId: string,

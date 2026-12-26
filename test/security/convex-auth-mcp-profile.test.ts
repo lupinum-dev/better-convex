@@ -8,6 +8,7 @@ import {
   resolveMcpResource,
 } from '../../src/runtime/convex-auth/mcp-profile'
 import { createOAuthOperator } from '../../src/runtime/convex-auth/oauth-operator'
+import { createBetterAuthMcpAccessVerifier } from '../../src/runtime/convex-auth/oauth-resource'
 import {
   hasOAuthRenewal,
   validateOAuthProviderProfile,
@@ -204,6 +205,7 @@ describe('MCP host redirect presets', () => {
       delete: vi.fn(),
       deleteMany: vi.fn(),
       findOne: vi.fn(async () => null),
+      update: vi.fn(),
     }
     const operator = createOAuthOperator({
       appName: 'Example',
@@ -255,5 +257,70 @@ describe('MCP host redirect presets', () => {
         scopes: ['mcp:read'],
       }),
     ).rejects.toThrow('AUTH_OAUTH_MCP_PROFILE_REQUIRED')
+  })
+})
+
+// Catches: one entry point accepting an MCP resource that another refuses.
+describe('MCP resource URL rule', () => {
+  const answers = async (resource: string) => {
+    const accepted = (call: () => unknown) => {
+      try {
+        call()
+        return true
+      } catch {
+        return false
+      }
+    }
+    const operator = createOAuthOperator({
+      component: {} as never,
+      createAuth: vi.fn(),
+      resolveProfile: () => undefined,
+    })
+    const refusal = await operator
+      .createPublicClient(mutationCtx, {
+        name: 'Client',
+        profile: 'url-rule',
+        redirectUris: ['http://localhost:3000/callback'],
+        resource: { identifier: resource, name: 'MCP', ownership: 'application' },
+        scopes: ['mcp:read'],
+      })
+      .catch((error: Error) => error.message)
+    return {
+      profile: accepted(() => resolveMcpProfile({ scopes, resource })),
+      provider: accepted(() =>
+        validateOAuthProviderProfile({
+          ...resolveMcpProfile({ scopes }).provider,
+          resources: [resource],
+        }),
+      ),
+      operator: refusal !== 'AUTH_OAUTH_CLIENT_RESOURCE_INVALID',
+      verifier: accepted(() =>
+        createBetterAuthMcpAccessVerifier(
+          { runQuery: vi.fn() } as never,
+          { adapter: {} } as never,
+          { allowedScopes: ['mcp:read'], resource },
+        ),
+      ),
+    }
+  }
+  const all = (value: boolean) => ({
+    profile: value,
+    provider: value,
+    operator: value,
+    verifier: value,
+  })
+
+  it.each([
+    ['https://api.example.test/mcp', all(true)],
+    ['http://localhost:3210/mcp', all(true)],
+    ['http://api.example.test/mcp', all(false)],
+    ['ftp://api.example.test/mcp', all(false)],
+    ['https://api.example.test/mcp?tenant=a', all(false)],
+    ['https://api.example.test/mcp#fragment', all(false)],
+    ['https://user:password@api.example.test/mcp', all(false)],
+    // A root URL names no MCP route, so only the provider profile and the verifier take it.
+    ['https://api.example.test/', { ...all(true), profile: false, operator: false }],
+  ])('judges %s the same at every entry point', async (resource, expected) => {
+    expect(await answers(resource)).toEqual(expected)
   })
 })

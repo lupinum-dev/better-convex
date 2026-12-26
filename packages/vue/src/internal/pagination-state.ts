@@ -236,11 +236,9 @@ export interface PaginationStaleInput {
   hasLastSettledData: boolean
 }
 
+/** The query rule: an earlier result shows while a new one is pending or after a failure. */
 export function computePaginationStale(input: PaginationStaleInput): boolean {
-  return (
-    input.keepPreviousData &&
-    input.status === 'pending' &&
-    !input.hasCurrentData &&
-    input.hasLastSettledData
-  )
+  const oldDataAllowed = input.keepPreviousData && !input.hasCurrentData && input.hasLastSettledData
+  if (input.status === 'error') return input.hasCurrentData || oldDataAllowed
+  return input.status === 'pending' && oldDataAllowed
 }

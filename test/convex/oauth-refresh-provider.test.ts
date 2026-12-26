@@ -568,6 +568,21 @@ describe('official provider renewal through the canonical Convex adapter', () =>
     expect(narrowed.body.scope).toBe('mcp:read offline_access')
     expect((await request(narrowed.body.refresh_token)).status).toBe(200)
   })
+  // The (client, user) index of consents is not unique in the database.
+  it('refuses renewal cleanly when the consent row is duplicated', async () => {
+    const { test, request } = await init()
+    await test.mutation(component.adapter.create, {
+      model: 'oauthConsent',
+      data: {
+        id: 'duplicate-consent',
+        clientId: 'client',
+        userId: 'user',
+        resources: [resource],
+        scopes,
+      },
+    })
+    expect(await request()).toMatchObject({ status: 400, body: { error: 'invalid_grant' } })
+  })
   it('does not revive an old JWT when the same account consents again', async () => {
     const { test, request } = await init()
     const first = await request()

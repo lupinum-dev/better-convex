@@ -9,11 +9,11 @@ import {
   type ResolvedMcpProfile,
 } from './mcp-profile'
 import {
+  parseMcpResourceUrl,
   validateOAuthRedirectUris,
   validateOAuthProviderProfile,
   type PinnedOAuthProviderProfile,
 } from './oauth-security'
-import { isExactLoopbackHost } from './origin'
 import type { AuthAdapterComponentApi } from './types'
 
 export interface BetterConvexPublicOAuthClientInput {
@@ -88,6 +88,11 @@ interface OAuthOperatorAdapter {
     model: string
     where: Array<{ field: string; value: string }>
   }): Promise<OAuthOperatorResource | null>
+  update(input: {
+    model: string
+    where: Array<{ field: string; value: string }>
+    update: Record<string, unknown>
+  }): Promise<unknown>
 }
 
 function requireString(value: string, name: string): string {
@@ -106,24 +111,8 @@ function requireValues(values: readonly [string, ...string[]], name: string): st
 
 function requireResourceUrl(value: string): string {
   const name = 'RESOURCE'
-  const normalized = requireString(value, name)
-  let url: URL
-  try {
-    url = new URL(normalized)
-  } catch {
-    throw new Error(`AUTH_OAUTH_CLIENT_${name}_INVALID`)
-  }
-  if (
-    url.username ||
-    url.password ||
-    url.hash ||
-    (url.protocol !== 'https:' &&
-      !(url.protocol === 'http:' && isExactLoopbackHost(url.hostname))) ||
-    url.search ||
-    url.pathname === '/'
-  ) {
-    throw new Error(`AUTH_OAUTH_CLIENT_${name}_INVALID`)
-  }
+  const url = parseMcpResourceUrl(requireString(value, name))
+  if (!url || url.pathname === '/') throw new Error(`AUTH_OAUTH_CLIENT_${name}_INVALID`)
   return url.toString()
 }
 
@@ -133,7 +122,8 @@ function requireOperatorAdapter(context: unknown): OAuthOperatorAdapter {
     typeof candidate?.create !== 'function' ||
     typeof candidate.delete !== 'function' ||
     typeof candidate.deleteMany !== 'function' ||
-    typeof candidate.findOne !== 'function'
+    typeof candidate.findOne !== 'function' ||
+    typeof candidate.update !== 'function'
   ) {
     throw new TypeError('AUTH_OAUTH_PROVIDER_REQUIRED')
   }
@@ -144,20 +134,14 @@ function generatePublicClientId(): string {
   return crypto.randomUUID().replaceAll('-', '')
 }
 
-function assertResourceProfile(
-  resource: OAuthOperatorResource,
-  input: { identifier: string; name: string; scopes: readonly string[] },
-): void {
-  const resourceScopes = Array.isArray(resource.allowedScopes) ? resource.allowedScopes : null
+/** The security fields of a stored resource. Its name and scopes follow the profile. */
+function assertResourceProfile(resource: OAuthOperatorResource, identifier: string): void {
   if (
-    resource.identifier !== input.identifier ||
-    resource.name !== input.name ||
+    resource.identifier !== identifier ||
     resource.accessTokenTtl !== 600 ||
     resource.disabled !== false ||
     resource.dpopBoundAccessTokensRequired !== false ||
-    resource.signingAlgorithm !== 'RS256' ||
-    resourceScopes === null ||
-    input.scopes.some((scope) => !resourceScopes.includes(scope))
+    resource.signingAlgorithm !== 'RS256'
   ) {
     throw new Error('AUTH_OAUTH_RESOURCE_PROFILE_INVALID')
   }
@@ -307,11 +291,7 @@ export function createOAuthOperator<DataModel extends GenericDataModel>(input: {
         }
       }
       try {
-        assertResourceProfile(resource, {
-          identifier: resourceIdentifier,
-          name: resourceName,
-          scopes,
-        })
+        assertResourceProfile(resource, resourceIdentifier)
       } catch {
         if (resourceCreated) {
           await rollbackProvisioning(adapter, {
@@ -320,6 +300,19 @@ export function createOAuthOperator<DataModel extends GenericDataModel>(input: {
           })
         }
         throw new Error('AUTH_OAUTH_RESOURCE_PROFILE_INVALID')
+      }
+      // The configuration is the source of the name and the scope limit. Clients and
+      // consents keep their own scopes, so no existing connection gains one.
+      if (!resourceCreated) {
+        await adapter.update({
+          model: 'oauthResource',
+          where: [{ field: 'identifier', value: resourceIdentifier }],
+          update: {
+            allowedScopes: [...oauthProfile.scopes!],
+            name: resourceName,
+            updatedAt: new Date(),
+          },
+        })
       }
       const clientId = generatePublicClientId()
       try {

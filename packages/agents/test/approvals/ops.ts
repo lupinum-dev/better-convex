@@ -244,12 +244,19 @@ export const exportProject = mutation({
 /** Needs approval, writes, then fails with a message of the size the test asks for. */
 export const archiveLoud = mutation({
   action: 'projects.archive',
-  args: { projectId: v.id('projects'), messageChars: v.number(), pad: v.optional(v.string()) },
+  args: {
+    projectId: v.id('projects'),
+    messageChars: v.number(),
+    pad: v.optional(v.string()),
+    help: v.optional(v.boolean()),
+  },
   returns: v.null(),
   tool: { name: 'archive_loud', description: 'Archive, then fail loudly. Needs approval.' },
   plan: async () => ({ summary: 'Archive loudly.' }),
-  handler: async (ctx, { projectId, messageChars }) => {
+  handler: async (ctx, { projectId, messageChars, help }) => {
     await ctx.db.patch(projectId, { status: 'archived' })
+    if (help)
+      fail('INVALID_INPUT', 'm'.repeat(messageChars), { why: 'Too loud.', fix: 'Be quiet.' })
     fail('NOT_FOUND', 'm'.repeat(messageChars))
   },
 })
@@ -264,6 +271,15 @@ export const editNote = mutation({
     await ctx.db.patch(noteId, { text })
     return null
   },
+})
+
+/** Needs approval and has no plan: the person reads the action and the input. */
+export const sendNote = mutation({
+  action: 'notes.edit',
+  args: { message: v.string(), to: v.string() },
+  returns: v.null(),
+  tool: { name: 'send_note', description: 'Send a note. Needs approval.' },
+  handler: async () => null,
 })
 
 /** A raw internal mutation, without validators: it runs whatever it gets. */

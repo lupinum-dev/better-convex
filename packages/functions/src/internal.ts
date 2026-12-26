@@ -8,11 +8,13 @@
 export {
   internalsOf,
   planOf,
+  type Internals,
   type LibraryDataModel,
   type Operation,
   type Plan,
   type ToolSpec,
 } from './functions'
+export { readBudget, sweep, within, type Budget } from './budget'
 export { guarded, markHousekeeping, markTools, OPERATION } from './guard'
 export { rateLimited, takeToken } from './limits'
 export { readOnly } from './rules'
@@ -27,6 +29,7 @@ export {
   idsIn,
   inertMarkdown,
   isIdOf,
+  isMissingFunction,
   jsonOf,
   storable,
   toJsonSchema,

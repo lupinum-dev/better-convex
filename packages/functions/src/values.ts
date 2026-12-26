@@ -168,6 +168,12 @@ export function hash(text: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
 
+/** Convex: "Could not find public function for 'x:y'"; convex-test: "... there is no such export". */
+export function isMissingFunction(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /Could not find (?:public )?function|there is no such export/i.test(message)
+}
+
 /** A value to store for later replay, or a marker when it would make the row too large. */
 export function storable(value: unknown, maxBytes = 64 * 1024): Value | undefined {
   if (value === undefined) return undefined

@@ -12,11 +12,11 @@ import { canonicalAuthIssuer } from './mcp-profile'
 import { queryOAuthLiveGrant } from './oauth-live-access'
 import {
   OAuthSecurityError,
+  parseMcpResourceUrl,
   prepareOAuthAccessTokenVerification,
   type OAuthAccessTokenExpectations,
   type OAuthPrincipal,
 } from './oauth-security'
-import { isExactLoopbackHost } from './origin'
 import type { AuthAdapterComponentApi } from './types'
 
 export interface BetterAuthMcpAccessVerifierOptions {
@@ -117,22 +117,8 @@ function tokenKeyId(token: string): string {
   return header.kid
 }
 
-function isSecureOAuthEndpoint(value: URL): boolean {
-  return (
-    value.protocol === 'https:' ||
-    (value.protocol === 'http:' && isExactLoopbackHost(value.hostname))
-  )
-}
-
 function safeResource(value: unknown): value is URL {
-  return (
-    value instanceof URL &&
-    isSecureOAuthEndpoint(value) &&
-    !value.username &&
-    !value.password &&
-    !value.search &&
-    !value.hash
-  )
+  return value instanceof URL && parseMcpResourceUrl(value.href) !== null
 }
 
 /** Public RS256 keys that may verify a token now: current keys, and retired keys within grace. */
