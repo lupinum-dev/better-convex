@@ -905,7 +905,8 @@ async function ensureLocalSigningKey(
   deployment: string,
 ): Promise<void> {
   const jwksUrl = `${siteUrl.replace(/\/$/u, '')}/api/auth/jwks`
-  const before = await fetchWithTimeout(jwksUrl, { method: 'GET' }, 1000)
+  // The first request starts a cold backend: a busy CI runner needs more than a second.
+  const before = await fetchWithTimeout(jwksUrl, { method: 'GET' }, localConvexCommandTimeoutMs)
   await before.body?.cancel()
   if (before.status === 200) return
   if (before.status !== 503) {
@@ -929,7 +930,7 @@ async function ensureLocalSigningKey(
     throw new Error(`Failed to provision the local signing key: ${getOutput()}`)
   }
 
-  const after = await fetchWithTimeout(jwksUrl, { method: 'GET' }, 1000)
+  const after = await fetchWithTimeout(jwksUrl, { method: 'GET' }, localConvexCommandTimeoutMs)
   await after.body?.cancel()
   if (after.status !== 200) {
     throw new Error(`Provisioned local signing key was not published (HTTP ${after.status}).`)
