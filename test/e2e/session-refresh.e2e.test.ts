@@ -55,6 +55,19 @@ async function runSessionFunction(name: string, email: string): Promise<StoredSe
   return JSON.parse(stdout) as StoredSession
 }
 
+async function signUpAndIn(page: Awaited<ReturnType<typeof createPage>>, email: string) {
+  await page.goto(`${origin}/auth/signup`)
+  await page.fill('#name', 'E2E Refresh')
+  await page.fill('#email', email)
+  await page.fill('#password', 'Password123456!')
+  await page.click('button[type="submit"]')
+  await page.waitForURL('**/auth/signin', { timeout: 15_000 })
+  await page.fill('#email', email)
+  await page.fill('#password', 'Password123456!')
+  await page.click('button[type="submit"]')
+  await page.waitForURL(`${origin}/`, { timeout: 15_000 })
+}
+
 describe('Sliding session renewal (full stack)', async () => {
   afterAll(async () => {
     await local?.release()
@@ -81,16 +94,7 @@ describe('Sliding session renewal (full stack)', async () => {
     await page.clock.install()
     const email = `e2e+refresh-${Date.now()}@example.com`
 
-    await page.goto(`${origin}/auth/signup`)
-    await page.fill('#name', 'E2E Refresh')
-    await page.fill('#email', email)
-    await page.fill('#password', 'Password123456!')
-    await page.click('button[type="submit"]')
-    await page.waitForURL('**/auth/signin', { timeout: 15_000 })
-    await page.fill('#email', email)
-    await page.fill('#password', 'Password123456!')
-    await page.click('button[type="submit"]')
-    await page.waitForURL(`${origin}/`, { timeout: 15_000 })
+    await signUpAndIn(page, email)
 
     await page.goto(`${origin}/demo/dashboard`)
     const authId = page.locator('.info-item:has-text("Auth ID") .value')
@@ -154,5 +158,28 @@ describe('Sliding session renewal (full stack)', async () => {
     expect(Math.abs(refreshCookie!.expires * 1_000 - renewedByRefresh.expiresAt)).toBeLessThan(
       5_000,
     )
+  })
+
+  // Without the recovery the page stays signed out until the next reload.
+  it('signs in again by itself after Convex was silent for longer than the confirmation limit', async () => {
+    const page = await createPage()
+    let silent = false
+    await page.routeWebSocket(/\/api\/.*sync/, (socket) => {
+      if (!silent) socket.connectToServer()
+    })
+    const email = `e2e+silent-${Date.now()}@example.com`
+    await signUpAndIn(page, email)
+    await page.goto(`${origin}/demo/dashboard`)
+    const authId = page.locator('.info-item:has-text("Auth ID") .value')
+    await authId.waitFor({ timeout: 30_000 })
+    const profileId = (await authId.textContent())?.trim()
+
+    silent = true
+    await page.reload()
+    await authId.waitFor({ state: 'detached', timeout: 30_000 })
+    silent = false
+
+    await authId.waitFor({ timeout: 30_000 })
+    expect((await authId.textContent())?.trim()).toBe(profileId)
   })
 })

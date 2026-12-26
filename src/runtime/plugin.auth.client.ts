@@ -232,9 +232,7 @@ export function setupConvexBrowserRuntime(nuxtApp: NuxtApp): void {
   synchronization = createSessionSynchronization({
     timeoutMs: SESSION_RECONCILIATION_TIMEOUT_MS,
     refetchCanonicalSession: () => refreshBetterConvexAuth(vuePlugin),
-    failClosed(failure) {
-      adapter.failClosed(toAuthErrorState(failure))
-    },
+    failClosed: (failure, options) => adapter.failClosed(toAuthErrorState(failure), options),
     // Without an observable signal every Promise operation reconciles.
     sessionSignalDelayMs: sessionSignal ? BETTER_AUTH_SESSION_SIGNAL_DELAY_MS : null,
   })

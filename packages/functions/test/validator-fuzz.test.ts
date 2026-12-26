@@ -23,7 +23,8 @@ import schema from './rules/schema'
 // skips only cases with such a literal.
 
 const modules = import.meta.glob(['./rules/*.ts', './rules/_generated/*.ts'])
-const CASES_PER_SEED = 50 // x 4 reviewed seeds = 200 cases
+/** 50 x 4 reviewed seeds = 200 cases by default, more for a long run. */
+const CASES_PER_SEED = Number(process.env.BCN_AUTH_FUZZ_CASES ?? 50)
 const compiled = new Map<number, Record<string, unknown>>()
 const fn = (index: number, name: string) => makeFunctionReference<'query'>(`g${index}:${name}`)
 
@@ -273,11 +274,17 @@ const holds = (json: ValidatorJson, records: boolean): boolean => {
 }
 const undecidable = (json: ValidatorJson) => holds(json, false) || holds(json, true)
 
+/** convex-test 0.0.67 crashes on `null` where an object validator stands, also in a union with `v.null()`. */
+const crashed = (error: unknown) =>
+  error instanceof TypeError && /Cannot convert undefined or null to object/.test(error.message)
+
+/** Convex's decision; `undefined` when convex-test crashes instead of deciding. */
 async function decidedByConvex(index: number, name: string, value: unknown) {
   return await t.query(fn(index, name), { x: value } as never).then(
     () => true,
     (error: Error) => {
       if (/Validator error|ArgumentValidationError/.test(String(error))) return false
+      if (crashed(error)) return undefined
       throw error
     },
   )
@@ -316,16 +323,17 @@ test('matches() and defineFunctions agree with Convex about random validators an
         const label = `seed ${seed} case ${caseIndex}: ${JSON.stringify(json)} with ${JSON.stringify(convexToJson(value as Value))}`
         // 1. The oracle itself: the reference agrees with Convex wherever Convex can decide.
         const wanted = accepts(json, value)
-        if (!undecidable(json))
-          expect(await decidedByConvex(n, 'whole', value), `reference vs Convex, ${label}`).toBe(
-            wanted,
-          )
+        const whole = exotic ? undefined : await decidedByConvex(n, 'whole', value)
+        if (!undecidable(json) && whole !== undefined)
+          expect(whole, `reference vs Convex, ${label}`).toBe(wanted)
         for (const [i, member] of members.entries())
-          if (!undecidable(member))
-            expect(
-              await decidedByConvex(n, `m${i}`, value),
-              `reference vs Convex, member ${i}, ${label}`,
-            ).toBe(accepts(member, value))
+          if (!undecidable(member)) {
+            const decided = await decidedByConvex(n, `m${i}`, value)
+            if (decided !== undefined)
+              expect(decided, `reference vs Convex, member ${i}, ${label}`).toBe(
+                accepts(member, value),
+              )
+          }
         // 2. The matcher tenant discovery relies on: the whole validator and each union member.
         expect(matches(json, value, isId), `matches(), ${label}`).toBe(wanted)
         for (const [i, member] of members.entries())
@@ -333,7 +341,7 @@ test('matches() and defineFunctions agree with Convex about random validators an
             accepts(member, value),
           )
         // 3. The operation: every value Convex accepts runs, unless it names another tenant's project.
-        if (exotic || !wanted) continue
+        if (exotic || !wanted || whole === undefined) continue
         const call = world!.ann.query(fn(n, 'op'), { x: value } as never)
         if (projectsNamed(json, value).includes(world!.foreign))
           await expect(call, `must be refused, ${label}`).rejects.toThrow(/NOT_FOUND/)

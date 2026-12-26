@@ -89,16 +89,27 @@ export function authRoutePath(url: string): string {
   return end === -1 ? url : url.slice(0, end)
 }
 
+/** The session did not settle in time. This says nothing about the person. */
+const TIMEOUT_CODE = 'SESSION_RECONCILIATION_TIMEOUT'
 const DISPOSED_CODE = 'AUTH_CLIENT_DISPOSED'
 const REFRESH_FAILED_CODE = 'SESSION_RECONCILIATION_REFRESH_FAILED'
 const RUNTIME_FAILED_CODE = 'SESSION_RECONCILIATION_RUNTIME_FAILED'
 const SYNC_CHANGE_CODE = 'SYNCHRONOUS_SESSION_CHANGE'
-const TIMEOUT_CODE = 'SESSION_RECONCILIATION_TIMEOUT'
-const UNAVAILABLE_CODE = 'AUTH_UNAVAILABLE'
+/** The auth server or Convex did not answer. The adapter or the Vue runtime keeps trying. */
+const TEMPORARY_CODES: ReadonlySet<string | undefined> = new Set([
+  'AUTH_UNAVAILABLE',
+  'AUTH_CONFIRMATION_TIMEOUT',
+])
+const IDENTITY_CHANGED_CODE = 'IDENTITY_CHANGED'
 
 function failure(code: string, message: string): ConvexCallError {
   return new ConvexCallError({ kind: 'authentication', code, message })
 }
+
+const timedOut = () => failure(TIMEOUT_CODE, 'Better Auth session reconciliation timed out')
+
+const isTemporary = (error: unknown): boolean =>
+  error instanceof ConvexCallError && TEMPORARY_CODES.has(error.code)
 
 function sameSession(left: ProviderSessionRevision, right: ProviderSessionRevision): boolean {
   return left.revision === right.revision && left.sessionToken === right.sessionToken
@@ -111,7 +122,8 @@ function sameSession(left: ProviderSessionRevision, right: ProviderSessionRevisi
 export function createSessionSynchronization(input: {
   timeoutMs: number
   refetchCanonicalSession: () => Promise<void>
-  failClosed: (failure: ConvexCallError) => void
+  /** `readAgain`: only an answer was missing, so the session may be read again. */
+  failClosed: (failure: ConvexCallError, options: { readAgain: boolean }) => void
   /**
    * Better Auth flips `$sessionSignal` for a session-mutating endpoint in a
    * timer of this delay, scheduled before the action's Promise settles. Waiting
@@ -136,7 +148,7 @@ export function createSessionSynchronization(input: {
 
   const failClosed = (authFailure: ConvexCallError): never => {
     try {
-      input.failClosed(authFailure)
+      input.failClosed(authFailure, { readAgain: authFailure.code === TIMEOUT_CODE })
     } catch {
       // The static library error remains the only caller-visible failure.
     }
@@ -153,7 +165,7 @@ export function createSessionSynchronization(input: {
     assertActive()
     const remaining = deadline - Date.now()
     if (remaining <= 0) {
-      return Promise.reject(failure(TIMEOUT_CODE, 'Better Auth session reconciliation timed out'))
+      return Promise.reject(timedOut())
     }
     return new Promise<void>((resolve, reject) => {
       let active = true
@@ -166,10 +178,7 @@ export function createSessionSynchronization(input: {
         else resolve()
       }
       const wake = () => finish()
-      const timer = setTimeout(
-        () => finish(failure(TIMEOUT_CODE, 'Better Auth session reconciliation timed out')),
-        remaining,
-      )
+      const timer = setTimeout(() => finish(timedOut()), remaining)
       listeners.add(wake)
       if (disposed) {
         finish(failure(DISPOSED_CODE, 'The integrated authentication client was disposed'))
@@ -180,17 +189,14 @@ export function createSessionSynchronization(input: {
   const withinDeadline = async <Value>(operation: Promise<Value>, deadline: number) => {
     const remaining = deadline - Date.now()
     if (remaining <= 0) {
-      throw failure(TIMEOUT_CODE, 'Better Auth session reconciliation timed out')
+      throw timedOut()
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       return await Promise.race([
         operation,
         new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(
-            () => reject(failure(TIMEOUT_CODE, 'Better Auth session reconciliation timed out')),
-            remaining,
-          )
+          timer = setTimeout(() => reject(timedOut()), remaining)
         }),
       ])
     } finally {
@@ -227,8 +233,8 @@ export function createSessionSynchronization(input: {
       assertActive()
       if (provider && !sameSession(provider, expected)) return 'changed'
       if (accepted && sameSession(accepted.session, expected)) {
-        if (accepted.error?.code === UNAVAILABLE_CODE) throw accepted.error
         if (accepted.error) {
+          if (isTemporary(accepted.error)) throw accepted.error
           throw failure(RUNTIME_FAILED_CODE, 'Convex rejected the refreshed Better Auth session')
         }
         return 'accepted'
@@ -245,7 +251,14 @@ export function createSessionSynchronization(input: {
       // A concurrent operation may advance the provider while this one waits.
       // Re-read and retry until one exact stable revision is accepted.
       for (;;) {
-        await withinDeadline(input.refetchCanonicalSession(), deadline)
+        try {
+          await withinDeadline(input.refetchCanonicalSession(), deadline)
+        } catch (error) {
+          // Another operation or tab changed the session while this refresh
+          // waited for Convex. That is churn, not a failure: read again.
+          if (error instanceof ConvexCallError && error.code === IDENTITY_CHANGED_CODE) continue
+          throw error
+        }
         const expected = await waitForProvider(deadline)
         if (expected.failed) {
           throw failure(REFRESH_FAILED_CODE, 'The canonical Better Auth session refresh failed')
@@ -256,13 +269,13 @@ export function createSessionSynchronization(input: {
     } catch (error) {
       if (error instanceof ConvexCallError && error.code === DISPOSED_CODE) throw error
       // A temporary auth failure says nothing about the person: keep the
-      // session and reject this operation with AUTH_UNAVAILABLE while the
-      // adapter keeps retrying. It may reach here directly, or as the error
+      // session and reject this operation with that error while the adapter or
+      // the Vue runtime keeps trying. It may reach here directly, or as the error
       // the runtime settled on for the current provider session, which then
       // retires the confirmation this operation waited for.
-      if (error instanceof ConvexCallError && error.code === UNAVAILABLE_CODE) throw error
+      if (isTemporary(error)) throw error
       const settled = accepted && provider && sameSession(accepted.session, provider)
-      if (settled && accepted?.error?.code === UNAVAILABLE_CODE) throw accepted.error
+      if (settled && isTemporary(accepted?.error)) throw accepted?.error
       if (error instanceof ConvexCallError) failClosed(error)
       failClosed(failure(REFRESH_FAILED_CODE, 'The canonical Better Auth session refresh failed'))
     }

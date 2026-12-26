@@ -326,6 +326,25 @@ describe('Better Auth browser adapter', () => {
     adapter.dispose()
   })
 
+  it('reads the session again by itself after a missing answer, and not after a refusal', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const fixture = source(signedIn(), [])
+    const callbacks = { authenticated: vi.fn(), anonymous: vi.fn() }
+    const adapter = createBetterAuthBrowserAdapter(fixture.client, callbacks)
+    try {
+      adapter.failClosed({ code: null, message: 'refused' }, { readAgain: false })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(fixture.refetch).not.toHaveBeenCalled()
+
+      adapter.failClosed({ code: null, message: 'no answer in time' }, { readAgain: true })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(fixture.refetch).toHaveBeenCalled()
+    } finally {
+      adapter.dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it('assigns a new revision when a failed-closed session later recovers', () => {
     const { data } = signedIn()
     const fixture = source({ isPending: false, data, error: null }, [])
@@ -344,7 +363,10 @@ describe('Better Auth browser adapter', () => {
       2,
     )
 
-    fixture.session.value = { isPending: false, data: { ...data }, error: null }
+    // Better Auth keeps the same `data` object when a read finds the same session.
+    fixture.session.value = { isPending: false, isRefetching: true, data, error: null }
+    expect(sessionChanged).toHaveBeenCalledTimes(2)
+    fixture.session.value = { isPending: false, isRefetching: false, data, error: null }
     expect(sessionChanged).toHaveBeenLastCalledWith('session-a', null, 3)
     adapter.dispose()
   })

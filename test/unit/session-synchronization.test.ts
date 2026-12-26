@@ -202,6 +202,24 @@ describe('canonical session synchronization', () => {
     expect(failClosed).not.toHaveBeenCalled()
   })
 
+  it('reads the session again when another operation changed it meanwhile', async () => {
+    const refetchCanonicalSession = vi.fn(async () => {})
+    const { synchronization, failClosed } = fixture({ refetchCanonicalSession })
+    refetchCanonicalSession.mockImplementationOnce(async () => {
+      synchronization.observeProvider(session('session-b', 2))
+      synchronization.observeAccepted(session('session-b', 2), null)
+      throw new ConvexCallError({
+        kind: 'authentication',
+        code: 'IDENTITY_CHANGED',
+        message: 'the auth identity changed',
+      })
+    })
+
+    await synchronization.reconcile({ revision: 1, sessionSignals: 0, sessionRequests: 0 })
+    expect(refetchCanonicalSession).toHaveBeenCalledTimes(2)
+    expect(failClosed).not.toHaveBeenCalled()
+  })
+
   it('fails closed once when acceptance exceeds the bounded retry window', async () => {
     vi.useFakeTimers()
     const { synchronization, failClosed } = fixture({ timeoutMs: 50 })
@@ -218,7 +236,8 @@ describe('canonical session synchronization', () => {
 
     await vi.advanceTimersByTimeAsync(50)
     await rejection
-    expect(failClosed).toHaveBeenCalledOnce()
+    // Nobody refused the session: the adapter may read it again.
+    expect(failClosed.mock.calls).toEqual([[expect.anything(), { readAgain: true }]])
   })
 
   it('rejects active reconciliation when disposed and stays idempotent', async () => {
