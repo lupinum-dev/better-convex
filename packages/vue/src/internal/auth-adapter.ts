@@ -47,6 +47,13 @@ const CONFIRMATION_TIMEOUT_MS = 10_000
 /** How long the adapter's `fetchToken` may take; it may wait out temporary failures. */
 const TOKEN_FETCH_TIMEOUT_MS = 60_000
 
+/**
+ * Pauses before the next attempt after Convex did not confirm in time: 2 s, 4 s
+ * ... up to 60 s, plus jitter. The missing answer says nothing about the person.
+ */
+const RECOVERY_BASE_DELAY_MS = 2_000
+const RECOVERY_MAX_DELAY_MS = 60_000
+
 function validateSnapshot(snapshot: BrowserAuthSnapshot): BrowserAuthSnapshot {
   if (!Number.isSafeInteger(snapshot.sessionGeneration) || snapshot.sessionGeneration < 0) {
     throw new TypeError('Auth adapter sessionGeneration must be a non-negative safe integer.')
@@ -119,6 +126,13 @@ export function createAuthAdapterIdentityPort(
     promise: Promise<void>
     cancel(error: ConvexCallError): void
   } | null = null
+
+  let recoveryTimer: ReturnType<typeof setTimeout> | null = null
+  let recoveryAttempt = 0
+  const cancelRecovery = () => {
+    if (recoveryTimer !== null) clearTimeout(recoveryTimer)
+    recoveryTimer = null
+  }
 
   const notify = () => {
     for (const listener of [...listeners]) {
@@ -249,6 +263,7 @@ export function createAuthAdapterIdentityPort(
         code: 'AUTH_CONFIRMATION_TIMEOUT' satisfies ConvexCallErrorCode,
         message: 'Convex authentication confirmation timed out',
       })
+      if (expectedGeneration === identityGeneration) scheduleRecovery()
       failClosed(expectedGeneration, timeout)
       finish(timeout)
     }
@@ -291,6 +306,7 @@ export function createAuthAdapterIdentityPort(
           finish(rejection)
           return
         }
+        recoveryAttempt = 0
         publish({ ...snapshot, settled: true, error: null })
         finish()
       })
@@ -317,6 +333,7 @@ export function createAuthAdapterIdentityPort(
       return
     }
     desired = next
+    cancelRecovery()
     const crossedIdentity =
       previous.status !== next.status ||
       previous.identityKey !== next.identityKey ||
@@ -355,7 +372,7 @@ export function createAuthAdapterIdentityPort(
     publish({ ...snapshot, error: publicError(next) })
   }
 
-  const unsubscribeAdapter = adapter.subscribe(() => {
+  const readAdapter = () => {
     if (disposed) return
     try {
       transition(adapter.snapshot())
@@ -367,7 +384,16 @@ export function createAuthAdapterIdentityPort(
         error: cause instanceof Error ? cause : new Error('Invalid auth adapter state'),
       })
     }
-  })
+  }
+  const unsubscribeAdapter = adapter.subscribe(readAdapter)
+
+  // The adapter still reports the same person, so reading it again starts a new
+  // generation with a new client.
+  function scheduleRecovery() {
+    cancelRecovery()
+    const delayMs = Math.min(RECOVERY_BASE_DELAY_MS * 2 ** recoveryAttempt++, RECOVERY_MAX_DELAY_MS)
+    recoveryTimer = setTimeout(readAdapter, delayMs * (1 + Math.random() * 0.25))
+  }
 
   return Object.freeze({
     snapshot: () => snapshot,
@@ -422,6 +448,7 @@ export function createAuthAdapterIdentityPort(
     dispose() {
       if (disposed) return
       disposed = true
+      cancelRecovery()
       const cancellation = new ConvexCallError({
         kind: 'authentication',
         message: 'Authentication runtime was disposed',

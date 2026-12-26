@@ -344,7 +344,10 @@ describe('Better Auth browser adapter', () => {
       2,
     )
 
-    fixture.session.value = { isPending: false, data: { ...data }, error: null }
+    // Better Auth keeps the same `data` object when a read finds the same session.
+    fixture.session.value = { isPending: false, isRefetching: true, data, error: null }
+    expect(sessionChanged).toHaveBeenCalledTimes(2)
+    fixture.session.value = { isPending: false, isRefetching: false, data, error: null }
     expect(sessionChanged).toHaveBeenLastCalledWith('session-a', null, 3)
     adapter.dispose()
   })

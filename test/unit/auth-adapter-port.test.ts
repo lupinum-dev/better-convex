@@ -273,6 +273,55 @@ describe('provider-neutral auth adapter identity port', () => {
     port.dispose()
   })
 
+  it('tries again, less and less often, while Convex does not confirm', async () => {
+    vi.useFakeTimers()
+    const adapter = new FakeAdapter(authSnapshot('alice', 1))
+    const port = createAuthAdapterIdentityPort(adapter)
+    let reachable = false
+    let attempts = 0
+    const connect = () => {
+      const client = {
+        setAuth(fetchToken: AuthTokenFetcher, onChange: (authenticated: boolean) => void) {
+          attempts += 1
+          void fetchToken({ forceRefreshToken: false }).then(() => {
+            if (reachable) onChange(true)
+          })
+        },
+      } as unknown as ConvexClient
+      void port.initializePrimary(client).catch(() => {})
+    }
+    let generation = port.snapshot().identityGeneration
+    port.subscribe(() => {
+      if (port.snapshot().identityGeneration === generation) return
+      generation = port.snapshot().identityGeneration
+      connect()
+    })
+    try {
+      connect()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(port.snapshot()).toMatchObject({
+        identityKey: 'anonymous',
+        settled: true,
+        error: { code: 'AUTH_CONFIRMATION_TIMEOUT' },
+      })
+
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(attempts).toBeGreaterThan(5)
+      expect(attempts).toBeLessThan(15)
+
+      reachable = true
+      await vi.advanceTimersByTimeAsync(90_000)
+      expect(port.snapshot()).toMatchObject({
+        identityKey: 'user:alice',
+        settled: true,
+        error: null,
+      })
+    } finally {
+      port.dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it('fails closed when Convex later rejects a confirmed credential', async () => {
     const adapter = new FakeAdapter(authSnapshot('alice', 1))
     const client = fakeClient()

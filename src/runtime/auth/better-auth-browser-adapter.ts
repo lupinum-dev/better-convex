@@ -111,7 +111,12 @@ export function createBetterAuthBrowserAdapter(
    */
   options: { initialIdentityKey?: string | null } = {},
 ): BetterConvexAuthAdapter & {
-  failClosed(error: AuthErrorState): void
+  /**
+   * Drops the identity. `readAgain`: the cause was only a missing answer, so
+   * the session is read again with backoff. Without it the error stays until
+   * the next session read (focus, reconnect, another auth operation).
+   */
+  failClosed(error: AuthErrorState, options?: { readAgain?: boolean }): void
   dispose(): void
 } {
   const session = source.useSession()
@@ -335,6 +340,18 @@ export function createBetterAuthBrowserAdapter(
     },
   )
 
+  // Better Auth keeps the same `data` object when a read finds the same session,
+  // so the watcher above does not see that read. It still counts: after a failure
+  // closed the identity, here or in the Vue runtime, it is what brings it back.
+  const stopReads = watch(
+    () => session.value.isRefetching === true,
+    (reading) => {
+      const value = session.value
+      if (!reading && value.isPending !== true && !value.error) publishFromSession(value)
+    },
+    { flush: 'sync' },
+  )
+
   const waitForSessionSettlement = async () => {
     const isUnsettled = () =>
       session.value.isPending === true || session.value.isRefetching === true
@@ -520,17 +537,18 @@ export function createBetterAuthBrowserAdapter(
       }
       transientSince = null
       const failure = outcome.failure
-      if (failure?.class === 'rejected' && !disposed) {
-        // The session ended on the server (sign-out, revocation, expiry) before
-        // the provider published it. Let the provider settle first: a session
-        // it now reports as gone is a sign-out, not an authentication error,
-        // and the generation check below drops this result.
+      const namesAnother = outcome.identity !== null && outcome.identity.user.id !== expectedKey
+      if ((failure?.class === 'rejected' || namesAnother) && !disposed) {
+        // The session ended on the server (sign-out, revocation, expiry), or
+        // another tab signed in as someone else, before the provider published
+        // it. Let the provider settle first: a session it now reports as gone is
+        // a sign-out, not an authentication error, and the generation check
+        // below drops this result.
         await settleProviderSession()
       }
       if (!isCurrent()) return null
       if (outcome.identity) {
-        const fetchedKey = outcome.identity.user.id
-        if (fetchedKey !== expectedKey) {
+        if (namesAnother) {
           cachedToken = null
           return null
         }
@@ -564,7 +582,7 @@ export function createBetterAuthBrowserAdapter(
         throw isTemporarySessionError() ? temporarilyUnavailable() : new Error(UNAVAILABLE)
       }
     },
-    failClosed(error: AuthErrorState) {
+    failClosed(error: AuthErrorState, options?: { readAgain?: boolean }) {
       if (disposed) return
       cancelRecovery()
       cachedToken = null
@@ -580,6 +598,7 @@ export function createBetterAuthBrowserAdapter(
       callbacks.anonymous(error)
       callbacks.sessionChanged?.(null, UNAVAILABLE, sessionGeneration)
       notify()
+      if (options?.readAgain) scheduleSessionRead()
     },
     dispose() {
       if (disposed) return
@@ -587,6 +606,7 @@ export function createBetterAuthBrowserAdapter(
       cancelRecovery()
       cancelSessionRead()
       stop()
+      stopReads()
       for (const cancel of [...cancelPendingWaits]) cancel()
       cancelPendingWaits.clear()
       listeners.clear()
