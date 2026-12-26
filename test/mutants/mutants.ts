@@ -4994,9 +4994,9 @@ export const mutants: Mutant[] = [
   {
     id: 'oauth-operator-resource-https',
     guards: 'oauth',
-    file: 'src/runtime/convex-auth/oauth-operator.ts',
-    find: "!(url.protocol === 'http:' && isExactLoopbackHost(url.hostname))",
-    replace: "!(url.protocol === 'http:')",
+    file: 'src/runtime/convex-auth/oauth-security.ts',
+    find: "(url.protocol === 'http:' && isExactLoopbackHost(url.hostname))",
+    replace: "url.protocol === 'http:'",
     kills: [
       'test/convex/auth-oauth-operator.test.ts > OAuth operators with real Better Auth > rejects OAuth operator input with resource identifier http://deployment.convex.site/mcp before provisioning',
       'test/convex/auth-oauth-operator.test.ts > OAuth operators with real Better Auth > rejects OAuth operator input with resource identifier http://127.0.0.2:3210/mcp before provisioning',
