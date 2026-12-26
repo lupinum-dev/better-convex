@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.32",
-    "@lupinum/better-convex-nuxt": "1.1.0",
+    "@lupinum/better-convex-nuxt": "1.5.0",
     "better-auth": "1.7.32",
     "convex": "1.52.0",
     "nuxt": "4.6.4",
