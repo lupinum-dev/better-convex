@@ -51,12 +51,20 @@ type Step =
   | { do: 'revoke'; agent: Agent; cancel: boolean }
   | { do: 'run'; to: 'done' | 'failed' | 'next turn' }
   | { do: 'edit'; project: number }
+  /** Someone's role in their own org changes, or their account is switched off or on. */
+  | { do: 'role'; person: 'ann' | 'olga' | 'mallory'; to: 'owner' | 'viewer' | 'none' }
+  | { do: 'account'; person: 'ann' | 'olga' | 'mallory'; on: boolean }
   | { do: 'clock'; ms: number }
 
 const minute = 60_000
 // The fixture (harness.ts, fns.ts) as literals. Projects 0 and 1 are org A's, project 2 org M's.
 const orgOf = ['A', 'A', 'M'] as const
-const ownerIn: Record<Person, 'A' | 'M' | null> = { ann: 'A', olga: 'A', vic: null, mallory: 'M' }
+const firstOwnerIn: Record<Person, 'A' | 'M' | null> = {
+  ann: 'A',
+  olga: 'A',
+  vic: null,
+  mallory: 'M',
+}
 const userOf: Record<Agent, Person> = { annMcp: 'ann', annApp: 'ann', malMcp: 'mallory' }
 const runsAlone = (tool: Tool, big: boolean) =>
   tool === 'rename_project' || (tool === 'export_project' && !big)
@@ -72,7 +80,7 @@ const followUpHour = 60 * minute
 /** The library's refusals that these steps may meet. */
 const codes = (
   'FORBIDDEN NOT_FOUND AGENT_DISABLED APPROVAL_NOT_FOUND APPROVAL_EXPIRED APPROVAL_DECLINED ' +
-  'STALE REQUEST_ID_REUSED RATE_LIMITED'
+  'STALE REQUEST_ID_REUSED RATE_LIMITED ACCOUNT_DISABLED'
 ).split(' ')
 
 function inputOf(tool: Tool, projectId: string, big: boolean) {
@@ -86,7 +94,17 @@ function inputOf(tool: Tool, projectId: string, big: boolean) {
 function generate(random: SeededRandom): Step[] {
   const { pick, integer } = random
   const agent = () => pick(['annMcp', 'annMcp', 'annMcp', 'annApp', 'annApp', 'malMcp'] as const)
-  const weights = { call: 5, decide: 5, work: 6, clock: 3, edit: 1, run: 1, revoke: 2 }
+  const weights = {
+    call: 5,
+    decide: 5,
+    work: 6,
+    clock: 3,
+    edit: 1,
+    run: 1,
+    revoke: 2,
+    role: 2,
+    account: 1,
+  }
   const kinds = Object.entries(weights).flatMap(([kind, n]) => Array<string>(n).fill(kind))
   // The first two steps are calls: decisions and work need a request.
   return Array.from({ length: 10 + integer(15) }, (_, i): Step => {
@@ -125,6 +143,18 @@ function generate(random: SeededRandom): Step[] {
         return { do: 'run', to: pick(['done', 'failed', 'next turn', 'next turn']) }
       case 'edit':
         return { do: 'edit', project: integer(3) }
+      case 'role':
+        return {
+          do: 'role',
+          person: pick(['ann', 'ann', 'olga', 'mallory']),
+          to: pick(['owner', 'owner', 'viewer', 'none']),
+        }
+      case 'account':
+        return {
+          do: 'account',
+          person: pick(['ann', 'ann', 'olga', 'mallory']),
+          on: integer(2) === 0,
+        }
       default:
         return { do: 'clock', ms: pick([1, 5 * minute, 61 * minute]) }
     }
@@ -197,6 +227,14 @@ async function play(steps: Step[]) {
   const { t } = w
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   const live: Record<Agent, boolean> = { annMcp: true, annApp: true, malMcp: true }
+  // Who owns an org right now: an owner's role, on an account that is switched on.
+  const role = { ann: 'owner', olga: 'owner', vic: 'viewer', mallory: 'owner' } as Record<
+    Person,
+    string
+  >
+  const off = new Set<Person>()
+  const ownerIn = (person: Person) =>
+    role[person] === 'owner' && !off.has(person) ? firstOwnerIn[person] : null
   const run = { status: 'running' as 'running' | 'done' | 'failed', turn: 2 }
   const asked: Asked[] = []
   const settle = (call: Promise<unknown>) => call.catch((error: unknown) => error)
@@ -219,6 +257,15 @@ async function play(steps: Step[]) {
       activity: raw.activity,
     }
   }
+  const { people, orgM } = await t.run(async (ctx) => {
+    const users = await ctx.db.query('users').collect()
+    const id = (authId: string) => users.find((user) => user.authId === authId)!._id
+    const orgs = await ctx.db.query('orgs').collect()
+    return {
+      people: { ann: id('ann'), olga: id('olga'), mallory: id('mallory') },
+      orgM: orgs.find((org) => org.name === 'M')!._id,
+    }
+  })
   let before = await snapshot()
   try {
     for (const [i, step] of steps.entries()) {
@@ -245,7 +292,7 @@ async function play(steps: Step[]) {
         const input = inputOf(tool, w.projects[project]!, big)
         const call = `${agent} ${tool} ${JSON.stringify(input)}`
         const current = agent !== 'annApp' || (run.status === 'running' && !step.oldTurn)
-        const owns = ownerIn[userOf[agent]] === orgOf[project]
+        const owns = ownerIn(userOf[agent]) === orgOf[project]
         if (runsAlone(tool, big) && live[agent] && current && owns) may.add(project)
         outcome = await settle(
           agent === 'annApp'
@@ -281,12 +328,16 @@ async function play(steps: Step[]) {
         }
       } else if (step.do === 'decide' && request) {
         const r = request
-        const approver = ownersDecide[r.tool] && ownerIn[step.person] === orgOf[r.project]
-        if (!r.decided && now < r.at + ttl && (userOf[r.agent] === step.person || approver)) {
+        const approver = ownersDecide[r.tool] && ownerIn(step.person) === orgOf[r.project]
+        const own = userOf[r.agent] === step.person && !off.has(step.person)
+        if (!r.decided && now < r.at + ttl && (own || approver)) {
           decidable.add(r.id)
           // I6: the row changed since the ask (by anyone), so approving must not run the request.
           const fresh = (await rowOf(r.project)) === r.row
-          const agentOn = live[r.agent] && (r.agent !== 'annApp' || run.status === 'running')
+          const agentOn =
+            live[r.agent] &&
+            (r.agent !== 'annApp' || run.status === 'running') &&
+            ownerIn(userOf[r.agent]) === orgOf[r.project]
           r.decided = !step.approve ? 'declined' : fresh && agentOn ? 'approved' : 'refused'
           if (r.decided === 'approved') {
             r.approvedAt = now
@@ -307,7 +358,7 @@ async function play(steps: Step[]) {
         )
         const token = { none: undefined, 'made-up': 'made-up', real }[step.token]
         const inHour = r.decided === 'approved' && now < r.approvedAt! + followUpHour
-        const owns = ownerIn[userOf[agent]] === orgOf[step.project]
+        const owns = ownerIn(userOf[agent]) === orgOf[step.project]
         if (inHour && agent === r.agent && step.token === 'real' && live[agent] && owns)
           may.add(step.project)
         const actingAs = {
@@ -343,6 +394,20 @@ async function play(steps: Step[]) {
         await t.run((ctx) =>
           ctx.db.patch(w.projects[step.project] as never, { name: `edit ${i}`, status: 'active' }),
         )
+      } else if (step.do === 'role') {
+        role[step.person] = step.to
+        const userId = people[step.person]
+        await t.run(async (ctx) => {
+          const row = (await ctx.db.query('memberships').collect()).find((m) => m.userId === userId)
+          if (step.to === 'none') return row && (await ctx.db.delete(row._id))
+          if (row) return await ctx.db.patch(row._id, { role: step.to })
+          const orgId = step.person === 'mallory' ? orgM : w.a
+          await ctx.db.insert('memberships', { orgId, userId, role: step.to })
+        })
+      } else if (step.do === 'account') {
+        if (step.on) off.delete(step.person)
+        else off.add(step.person)
+        await t.run((ctx) => ctx.db.patch(people[step.person], { active: step.on }))
       } else if (step.do === 'clock') {
         log.mockClear()
         vi.advanceTimersByTime(step.ms)
@@ -353,7 +418,9 @@ async function play(steps: Step[]) {
         for (const r of asked)
           if (r.tool === 'archive_later' && r.decided === 'approved' && !r.followUpsRan) {
             r.followUpsRan = true
-            if (Date.now() < r.approvedAt! + followUpHour && live[r.agent]) may.add(r.project)
+            const owns = ownerIn(userOf[r.agent]) === orgOf[r.project]
+            if (Date.now() < r.approvedAt! + followUpHour && live[r.agent] && owns)
+              may.add(r.project)
           }
         for (const [text, error] of log.mock.calls)
           if (String(text).startsWith('Error when running scheduled function'))
