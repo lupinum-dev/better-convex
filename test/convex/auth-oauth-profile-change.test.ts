@@ -2,7 +2,6 @@
 import type { JwtOptions } from 'better-auth/plugins'
 import { describe, expect, it } from 'vitest'
 
-import { rotateSigningKeyWithOfficialJwt } from '../../src/runtime/convex-auth/jwks-rotation'
 import {
   authComponent,
   createBetterConvexAuth,
@@ -10,6 +9,10 @@ import {
   SITE_URL,
   useAuthEnvironment,
 } from '../helpers/real-auth'
+
+// Loads Better Auth, so it must come after real-auth has switched the host to production.
+const { rotateSigningKeyWithOfficialJwt } =
+  await import('../../src/runtime/convex-auth/jwks-rotation')
 
 const RESOURCE = 'https://deployment.convex.site/mcp'
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback'

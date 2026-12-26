@@ -4878,6 +4878,17 @@ export const mutants: Mutant[] = [
     projects: ['convex'],
   },
   {
+    id: 'oauth-duplicate-consent',
+    guards: 'oauth',
+    file: 'src/runtime/convex-auth/oauth-refresh.ts',
+    find: 'const consent = consents.length === 1 ? consents[0] : undefined',
+    replace: 'const consent = consents[0]',
+    kills: [
+      'test/convex/oauth-refresh-provider.test.ts > official provider renewal through the canonical Convex adapter > refuses renewal cleanly when the consent row is duplicated',
+    ],
+    projects: ['convex'],
+  },
+  {
     id: 'oidc-mcp-grant-check',
     guards: 'oidc',
     file: 'src/runtime/convex-auth/oauth-refresh-transport.ts',
