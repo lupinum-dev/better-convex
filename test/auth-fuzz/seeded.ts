@@ -102,7 +102,7 @@ export async function runSeededAuthCorpus(
       try {
         await runCase(random, caseIndex, seed)
       } catch (cause) {
-        const replay = `BCN_AUTH_FUZZ_SEED=${seed} pnpm exec vitest run --project=${project}`
+        const replay = `BCN_AUTH_FUZZ_SEED=${seed} BCN_AUTH_FUZZ_CASES=${casesPerSeed} pnpm exec vitest run --project=${project}`
         const failureFile = saveFailure({ caseIndex, corpus, replay, seed })
         throw new Error(
           `Auth fuzz failure: corpus=${corpus} seed=${seed} case=${caseIndex}. Replay with \`${replay}\`. Seed artifact: ${failureFile}`,

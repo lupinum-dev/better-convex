@@ -90,7 +90,7 @@ export function authRoutePath(url: string): string {
 }
 
 /** The session did not settle in time. This says nothing about the person. */
-export const SESSION_RECONCILIATION_TIMEOUT_CODE = 'SESSION_RECONCILIATION_TIMEOUT'
+const TIMEOUT_CODE = 'SESSION_RECONCILIATION_TIMEOUT'
 const DISPOSED_CODE = 'AUTH_CLIENT_DISPOSED'
 const REFRESH_FAILED_CODE = 'SESSION_RECONCILIATION_REFRESH_FAILED'
 const RUNTIME_FAILED_CODE = 'SESSION_RECONCILIATION_RUNTIME_FAILED'
@@ -106,8 +106,7 @@ function failure(code: string, message: string): ConvexCallError {
   return new ConvexCallError({ kind: 'authentication', code, message })
 }
 
-const timedOut = () =>
-  failure(SESSION_RECONCILIATION_TIMEOUT_CODE, 'Better Auth session reconciliation timed out')
+const timedOut = () => failure(TIMEOUT_CODE, 'Better Auth session reconciliation timed out')
 
 const isTemporary = (error: unknown): boolean =>
   error instanceof ConvexCallError && TEMPORARY_CODES.has(error.code)
@@ -123,7 +122,8 @@ function sameSession(left: ProviderSessionRevision, right: ProviderSessionRevisi
 export function createSessionSynchronization(input: {
   timeoutMs: number
   refetchCanonicalSession: () => Promise<void>
-  failClosed: (failure: ConvexCallError) => void
+  /** `readAgain`: only an answer was missing, so the session may be read again. */
+  failClosed: (failure: ConvexCallError, options: { readAgain: boolean }) => void
   /**
    * Better Auth flips `$sessionSignal` for a session-mutating endpoint in a
    * timer of this delay, scheduled before the action's Promise settles. Waiting
@@ -148,7 +148,7 @@ export function createSessionSynchronization(input: {
 
   const failClosed = (authFailure: ConvexCallError): never => {
     try {
-      input.failClosed(authFailure)
+      input.failClosed(authFailure, { readAgain: authFailure.code === TIMEOUT_CODE })
     } catch {
       // The static library error remains the only caller-visible failure.
     }

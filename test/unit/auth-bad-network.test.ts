@@ -70,6 +70,8 @@ const userOf = (token: string | undefined) =>
 function convexClient(leewaySeconds = 10) {
   let version = 0
   let auth: string | undefined
+  /** The token that the server has confirmed; a token on its way does not count. */
+  let confirmed: string | undefined
   const manager: ConvexAuthenticationManager = new AuthenticationManager(
     {
       isCurrentOrNewerAuthVersion: (seen: number) => seen >= version,
@@ -82,15 +84,14 @@ function convexClient(leewaySeconds = 10) {
       authenticate(token: string) {
         auth = token
         const base = version++
-        setTimeout(
-          () =>
-            manager.onTransition({
-              startVersion: { identity: base },
-              endVersion: { identity: base + 1 },
-              clientClockSkew: 0,
-            } as never),
-          wire.delay(),
-        )
+        setTimeout(() => {
+          if (version === base + 1) confirmed = token
+          manager.onTransition({
+            startVersion: { identity: base },
+            endVersion: { identity: base + 1 },
+            clientClockSkew: 0,
+          } as never)
+        }, wire.delay())
         return base
       },
       stopSocket: async () => {},
@@ -99,6 +100,7 @@ function convexClient(leewaySeconds = 10) {
       resumeSocket: () => {},
       clearAuth() {
         auth = undefined
+        confirmed = undefined
         version += 1
       },
     },
@@ -109,7 +111,7 @@ function convexClient(leewaySeconds = 10) {
     },
   )
   const transport = createTestTransport().createClient()
-  const seen = { user: () => userOf(auth), open: true }
+  const seen = { user: () => userOf(confirmed), open: true }
   wire.clients.push(seen)
   return {
     ...transport,
@@ -136,6 +138,8 @@ type Step =
   | { do: 'wait'; ms: number }
   /** Convex cannot be reached for this long, so it confirms no token. */
   | { do: 'convex away'; ms: number }
+  /** Only the exchange of the session for a Convex token fails for this long. */
+  | { do: 'tokens away'; ms: number }
   /** From now on a request fails with this chance (in tenths). */
   | { do: 'network'; bad: number }
 
@@ -159,6 +163,7 @@ function generate(random: SeededRandom): Step[] {
     () => ({ do: 'tab', user: random.pick([null, 'ann', 'bob']) }),
     () => ({ do: 'revoke' }),
     () => ({ do: 'convex away', ms: random.pick([5_000, 15_000, 120_000]) }),
+    () => ({ do: 'tokens away', ms: random.pick([5_000, 15_000, 120_000]) }),
     () => ({ do: 'network', bad: random.pick([0, 0, 2, 4, 8, 10]) }),
   ]
   for (let i = 4 + random.integer(10); i > 0; i--)
@@ -168,6 +173,8 @@ function generate(random: SeededRandom): Step[] {
 
 async function play(steps: Step[], random: SeededRandom) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+  // The retry pauses have jitter: from the seed, so that a failure can be replayed.
+  vi.spyOn(Math, 'random').mockImplementation(() => random.integer(1_000) / 1_000)
   const page = new Window()
   vi.stubGlobal('document', page.document)
   const windowEvents = new EventTarget()
@@ -181,23 +188,22 @@ async function play(steps: Step[], random: SeededRandom) {
   let serial = 0
   let bad = 0
   const trace: string[] = []
-  const quiet = !steps.some((step) => step.do === 'network')
-  if (process.env.DBG) {
-    const push = trace.push.bind(trace)
-    trace.push = (...x: string[]) => {
-      process.stderr.write(`${x.join(' ')}\n`)
-      return push(...x)
-    }
-  }
+  const quiet = !steps.some((step) => ['network', 'convex away', 'tokens away'].includes(step.do))
   const at = () => `${((Date.now() - started) / seconds).toFixed(2)}s`
   const started = Date.now()
 
-  const serve = (path: string, body: string): { json: unknown; setCookie?: string | null } => {
-    const user = cookie === null ? undefined : sessions.get(cookie)
+  let tokensBack = 0
+  /** `sent`: the cookie the browser put on the request when it started. */
+  const serve = (
+    path: string,
+    body: string,
+    sent: string | null,
+  ): { json: unknown; setCookie?: string | null } => {
+    const user = sent === null ? undefined : sessions.get(sent)
     switch (path) {
       case '/get-session':
         return {
-          json: user ? { session: { token: cookie, userId: user }, user: { id: user } } : null,
+          json: user ? { session: { token: sent, userId: user }, user: { id: user } } : null,
         }
       case '/convex/token': {
         if (!user) return { json: 401 }
@@ -212,7 +218,7 @@ async function play(steps: Step[], random: SeededRandom) {
         return { json: { token: id, user: { id: next } }, setCookie: id }
       }
       case '/sign-out':
-        if (cookie) sessions.delete(cookie)
+        if (sent) sessions.delete(sent)
         return { json: { success: true }, setCookie: null }
       default:
         throw new Error(`The test's auth server has no ${path}`)
@@ -222,6 +228,7 @@ async function play(steps: Step[], random: SeededRandom) {
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const request = new Request(input, init)
     const path = new URL(request.url).pathname.replace('/api/auth', '')
+    const sent = cookie
     const body = await request.text()
     const signal = init?.signal ?? undefined
     const mode: Mode =
@@ -238,6 +245,8 @@ async function play(steps: Step[], random: SeededRandom) {
     const line = `${at()} ${path} ${mode}`
     trace.push(line)
     await wait(random.pick([1, 30, 300]))
+    if (path === '/convex/token' && Date.now() < tokensBack)
+      return Response.json({ message: 'busy' }, { status: 503 })
     if (mode === 'refused') throw new TypeError('Failed to fetch')
     if (mode === '503') return Response.json({ message: 'busy' }, { status: 503 })
     if (mode === '429')
@@ -249,7 +258,7 @@ async function play(steps: Step[], random: SeededRandom) {
       await wait(requestLimit)
       throw new TypeError('Failed to fetch')
     }
-    const answer = serve(path, body)
+    const answer = serve(path, body, sent)
     if (mode === 'slow') await wait(random.pick([2_000, 8_000, 30_000]))
     if (mode === 'hang') await wait(requestLimit)
     if (mode === 'lost' || mode === 'hang') throw new TypeError('Failed to fetch')
@@ -327,6 +336,7 @@ async function play(steps: Step[], random: SeededRandom) {
       .then(
         ({ error }) => {
           trace.push(`${at()} ${name} -> ${error ? 'refused' : 'done'}; shows ${shown()}`)
+          if (error && quiet) problems.push(`${at()} ${name} was refused on a good network`)
           // "Done" means done: the page and Convex have the new person, unless another action or
           // tab came between.
           if (!error && alone && mine === started_ && truth() === wanted && shown() !== wanted)
@@ -366,6 +376,7 @@ async function play(steps: Step[], random: SeededRandom) {
     if (step.do === 'network') bad = step.bad
     else if (step.do === 'wait') await vi.advanceTimersByTimeAsync(step.ms)
     else if (step.do === 'convex away') convexBack = Date.now() + step.ms
+    else if (step.do === 'tokens away') tokensBack = Date.now() + step.ms
     else if (step.do === 'revoke') sessions.clear()
     else if (step.do === 'tab') {
       started_ += 1
@@ -401,6 +412,7 @@ async function play(steps: Step[], random: SeededRandom) {
     trace.push(`${at()} ## the network heals`)
     bad = 0
     convexBack = 0
+    tokensBack = 0
     await until(Promise.all(calls))
     await vi.advanceTimersByTimeAsync(180 * seconds)
     if (state.error.value || state.pending.value)
@@ -426,6 +438,7 @@ async function play(steps: Step[], random: SeededRandom) {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 

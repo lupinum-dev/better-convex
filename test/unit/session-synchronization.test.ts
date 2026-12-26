@@ -236,7 +236,8 @@ describe('canonical session synchronization', () => {
 
     await vi.advanceTimersByTimeAsync(50)
     await rejection
-    expect(failClosed).toHaveBeenCalledOnce()
+    // Nobody refused the session: the adapter may read it again.
+    expect(failClosed.mock.calls).toEqual([[expect.anything(), { readAgain: true }]])
   })
 
   it('rejects active reconciliation when disposed and stays idempotent', async () => {
