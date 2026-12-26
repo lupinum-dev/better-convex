@@ -1,5 +1,25 @@
 # @lupinum/better-convex-agents
 
+## 0.5.0
+
+### Minor Changes
+
+- [#415](https://github.com/lupinum-dev/better-convex/pull/415) [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Add the full request text to approvals.get.
+  
+  `approvals.get` returns `details`, the uncut text of the request, and `get` and `pending` return `cut` when the one-line summary is shortened. Show `details` on your approval page before the approve button. An approver who decides only as the other party of a shared row gets `details: null`.
+
+### Patch Changes
+
+- [#415](https://github.com/lupinum-dev/better-convex/pull/415) [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix `why` and `fix` being lost when approved work fails.
+  
+  They are stored on the request when there is room, and returned by `approve`, `approvals.get`, `check_approval` and a retry.
+
+- [#415](https://github.com/lupinum-dev/better-convex/pull/415) [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix query agent rules: only `'allow'`, `'deny'` or no rule are accepted.
+  
+  Any other value now fails when the query is defined, and a query tool runs only when the decision is `allow`.
+- Updated dependencies [[`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2), [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2), [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2), [`c073569`](https://github.com/lupinum-dev/better-convex/commit/c07356919398e18e4013a173772b946ef209c1b2)]:
+  - @lupinum/better-convex-functions@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes
