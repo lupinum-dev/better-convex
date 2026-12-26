@@ -1394,7 +1394,9 @@ export const mutants: Mutant[] = [
     file: 'packages/functions/src/functions.ts',
     find: 'if (!row || row.requester.key !== actorRecord(actor).key || !standing) {',
     replace: 'if (!row || !standing) {',
-    kills: [sequences],
+    kills: [
+      `${A}/approvals/approvals.test.ts > work an approved request scheduled runs under the approval, for an hour`,
+    ],
     projects: ['agents'],
   },
   {
