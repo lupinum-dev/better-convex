@@ -139,7 +139,7 @@
     "convex-helpers": "0.1.132",
     "defu": "6.1.7",
     "jiti": "2.7.0",
-    "jose": "6.2.15",
+    "jose": "6.3.1",
     "ohash": "2.0.12"
   },
   "devDependencies": {
