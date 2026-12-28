@@ -23,7 +23,7 @@
   "devDependencies": {
     "@nuxt/eslint": "^1.15.2",
     "@types/node": "^25.3.2",
-    "convex-test": "^0.0.67",
+    "convex-test": "^0.0.76",
     "eslint": "^9.39.4",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",

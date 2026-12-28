@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.32",
-    "@convex-dev/rate-limiter": "^0.4.2",
+    "@convex-dev/rate-limiter": "^0.5.0",
     "@lupinum/better-convex-nuxt": "1.5.0",
     "better-auth": "1.7.32",
     "convex": "1.52.0",
@@ -32,7 +32,7 @@
     "@edge-runtime/vm": "^5.0.0",
     "@nuxt/schema": "4.6.4",
     "@types/node": "^25.0.0",
-    "convex-test": "^0.0.67",
+    "convex-test": "^0.0.76",
     "playwright": "^1.64.1",
     "typescript": "~5.9.3",
     "vite": "8.3.8",

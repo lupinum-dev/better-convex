@@ -136,7 +136,7 @@
   "dependencies": {
     "@lupinum/better-convex-vue": "workspace:*",
     "@nuxt/kit": "4.6.4",
-    "convex-helpers": "0.1.132",
+    "convex-helpers": "0.1.136",
     "defu": "6.1.7",
     "jiti": "2.7.0",
     "jose": "6.2.15",
@@ -166,7 +166,7 @@
     "arktype": "2.2.10",
     "better-auth": "1.7.32",
     "convex": "1.52.0",
-    "convex-test": "^0.0.67",
+    "convex-test": "^0.0.76",
     "eslint": "^10.14.0",
     "h3": "1.15.11",
     "happy-dom": "^21.0.4",
