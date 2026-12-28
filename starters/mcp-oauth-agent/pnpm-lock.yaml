@@ -16,10 +16,10 @@ importers:
         version: 1.7.32(@better-auth/core@1.7.32(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5))(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(better-auth@1.7.32(vitest@4.1.12(@types/node@22.20.8)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)))(vue@3.5.44(typescript@5.9.3)))(better-call@1.4.6(zod@4.6.7))
       '@lupinum/better-convex-agents':
         specifier: 0.4.0
-        version: 0.4.0(@lupinum/better-convex-functions@0.4.0(convex@1.52.0))(@modelcontextprotocol/server@2.3.1)(convex@1.52.0)
+        version: 0.4.0(@lupinum/better-convex-functions@0.5.0(convex@1.52.0))(@modelcontextprotocol/server@2.3.1)(convex@1.52.0)
       '@lupinum/better-convex-functions':
-        specifier: 0.4.0
-        version: 0.4.0(convex@1.52.0)
+        specifier: 0.5.0
+        version: 0.5.0(convex@1.52.0)
       '@lupinum/better-convex-nuxt':
         specifier: 1.5.0
         version: 1.5.0(2f2e7d3780c03e1bb67376e80df6cabe)
@@ -644,8 +644,8 @@ packages:
       '@modelcontextprotocol/server':
         optional: true
 
-  '@lupinum/better-convex-functions@0.4.0':
-    resolution: {integrity: sha512-QC2ItjQTfAX0L6S8HWKksMXk2DLKGPeI9ODSD0BByql+nx+ioOABtWZ81cU+3qBh6v+Tu9MCilZgxJSJhOX2cw==}
+  '@lupinum/better-convex-functions@0.5.0':
+    resolution: {integrity: sha512-FcZg8Kl5bMrxknF9+x1JMR+YM6GqQnz86aJXwWTrN7rPPA+HXgyeybWpnrZAQuoOKQB5+b/wrBHuJvWlOsAg7g==}
     engines: {node: ^22.19.0 || ^24.11.0}
     peerDependencies:
       convex: '>=1.48.0 <2'
@@ -3946,14 +3946,14 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@lupinum/better-convex-agents@0.4.0(@lupinum/better-convex-functions@0.4.0(convex@1.52.0))(@modelcontextprotocol/server@2.3.1)(convex@1.52.0)':
+  '@lupinum/better-convex-agents@0.4.0(@lupinum/better-convex-functions@0.5.0(convex@1.52.0))(@modelcontextprotocol/server@2.3.1)(convex@1.52.0)':
     dependencies:
-      '@lupinum/better-convex-functions': 0.4.0(convex@1.52.0)
+      '@lupinum/better-convex-functions': 0.5.0(convex@1.52.0)
       convex: 1.52.0
     optionalDependencies:
       '@modelcontextprotocol/server': 2.3.1
 
-  '@lupinum/better-convex-functions@0.4.0(convex@1.52.0)':
+  '@lupinum/better-convex-functions@0.5.0(convex@1.52.0)':
     dependencies:
       convex: 1.52.0
 
