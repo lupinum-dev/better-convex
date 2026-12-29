@@ -62,8 +62,7 @@ async function inviteMember() {
         <span>
           {{ invitation.email }}
           ({{ formatRole(invitation.role) }}
-          <template v-if="invitation.teamName">, {{ invitation.teamName }}</template
-          >)
+          <template v-if="invitation.teamName">, {{ invitation.teamName }}</template>)
         </span>
         <span>Expires {{ formatAuditTimestamp(invitation.expiresAt) }}</span>
         <button class="button" @click="onCancelInvitation(invitation.email)">Cancel</button>

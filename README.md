@@ -191,6 +191,7 @@ Call Convex from a Nitro route with `serverConvex`. Create one caller in each re
 
 ```ts [server/api/tasks.get.ts]
 import { defineEventHandler } from 'nuxt/server'
+
 import { api } from '#convex/api'
 import { serverConvex } from '#convex/server'
 

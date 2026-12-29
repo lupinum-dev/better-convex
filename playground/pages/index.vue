@@ -191,10 +191,7 @@ async function handleSignOut() {
   max-width: 1200px;
   margin: 0 auto;
   padding: 40px 20px;
-  font-family:
-    system-ui,
-    -apple-system,
-    sans-serif;
+  font-family: system-ui, -apple-system, sans-serif;
 }
 
 .header {

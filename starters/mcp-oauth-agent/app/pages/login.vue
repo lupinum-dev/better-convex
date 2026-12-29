@@ -37,12 +37,8 @@ async function signIn() {
     <h1>Sign in to authorize MCP</h1>
     <p v-if="loading">Verifying authorization request…</p>
     <section v-else-if="transaction" aria-label="Verified authorization request">
-      <p>
-        <strong>{{ transaction.clientName }}</strong> is requesting access.
-      </p>
-      <p>
-        Resource: <code>{{ transaction.resource }}</code>
-      </p>
+      <p><strong>{{ transaction.clientName }}</strong> is requesting access.</p>
+      <p>Resource: <code>{{ transaction.resource }}</code></p>
       <p>Scopes: {{ transaction.scopes.join(', ') }}</p>
     </section>
     <p v-else role="alert">{{ errorMessage }}</p>

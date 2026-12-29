@@ -292,6 +292,6 @@ described in `test/TESTING.md`, "Design rules".
    `grantMcp` test ran with stubbed origins. Only the mutation check showed
    it.
 4. Ask Codex for a review in the background (`codex-run review --base
-origin/main --effort high`) with the fixed findings listed, so it looks for
+   origin/main --effort high`) with the fixed findings listed, so it looks for
    new ones. A round that finds only narrower edges of the last round's fixes
    is converging; a round with a new class is not.

@@ -65,8 +65,7 @@ const demos = [
       </h1>
       <p class="text-muted">
         You're signed in with the demo permission context
-        <UBadge :color="roleBadgeColor" variant="subtle">{{ role }}</UBadge
-        >.
+        <UBadge :color="roleBadgeColor" variant="subtle">{{ role }}</UBadge>.
       </p>
     </div>
 
