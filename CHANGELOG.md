@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.2
+
+### Patch Changes
+
+- [#430](https://github.com/lupinum-dev/better-convex/pull/430) [`2342e19`](https://github.com/lupinum-dev/better-convex/commit/2342e19ee4c1d3c6c631cc32857c8688eede46ab) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the `jose` dependency to 6.3.1 and `convex-helpers` to 0.1.136.
+- Updated dependencies []:
+  - @lupinum/better-convex-vue@1.5.2
+
 ## 1.5.1
 
 ### Patch Changes
