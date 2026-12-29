@@ -6,15 +6,9 @@
       <div class="row">
         <span>status</span><strong data-testid="auth-state">{{ status }}</strong>
       </div>
-      <div class="row">
-        <span>pending</span><strong>{{ pending }}</strong>
-      </div>
-      <div class="row">
-        <span>signIn.email type</span><strong>{{ signInEmailType }}</strong>
-      </div>
-      <div class="row">
-        <span>signUp.email type</span><strong>{{ signUpEmailType }}</strong>
-      </div>
+      <div class="row"><span>pending</span><strong>{{ pending }}</strong></div>
+      <div class="row"><span>signIn.email type</span><strong>{{ signInEmailType }}</strong></div>
+      <div class="row"><span>signUp.email type</span><strong>{{ signUpEmailType }}</strong></div>
       <div class="row">
         <span>user email</span><strong data-testid="auth-email">{{ user?.email || 'none' }}</strong>
       </div>

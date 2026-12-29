@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.32",
-    "@lupinum/better-convex-nuxt": "1.5.0",
+    "@lupinum/better-convex-nuxt": "1.5.1",
     "better-auth": "1.7.32",
     "convex": "1.52.0",
     "nuxt": "4.6.4",
@@ -22,11 +22,11 @@
   },
   "devDependencies": {
     "@types/node": "^25.0.0",
-    "convex-test": "^0.0.67",
+    "convex-test": "^0.0.76",
     "typescript": "~5.9.3",
-    "vite": "8.3.8",
+    "vite": "8.4.6",
     "vitest": "^4.1.12",
     "vue-tsc": "^3.3.14"
   },
-  "packageManager": "pnpm@11.21.0+sha512.521705bce689924eac72f5a3587122f362689ef6571e55ba80076fd637c11132ecffada26fad4ea79c485bfddbfd3d5a2a5b05805a77e893de71ec8a6cca3bb1"
+  "packageManager": "pnpm@11.29.1+sha512.c13adfdbf6ba9addb9714ca4dc9538819d49c16ed3f142ff1d509c259df825378f6884aa6c673b0c67ded5d08e7ca5e052393a4d638f72ef3981472989836c73"
 }

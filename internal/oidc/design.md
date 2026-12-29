@@ -332,8 +332,7 @@ await client.signIn.social({ provider: 'oidc', callbackURL: '/app', errorCallbac
 
 // Sign out of the app and of the identity provider
 const { data } = await client.signOut({ disableRedirect: true, callbackURL: '/signed-out' })
-if (data?.url)
-  window.location.assign(data.url) // the IdP ends its session, then returns to /signed-out
+if (data?.url) window.location.assign(data.url) // the IdP ends its session, then returns to /signed-out
 else await navigateTo('/')
 
 // Link the IdP to the signed-in password account

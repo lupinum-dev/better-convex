@@ -59,9 +59,7 @@ const {
     <div class="grid">
       <div class="card">
         <h2>Query Status</h2>
-        <p>
-          <strong>Status:</strong> <code>{{ status }}</code>
-        </p>
+        <p><strong>Status:</strong> <code>{{ status }}</code></p>
         <p v-if="error"><strong>Error:</strong> {{ error.message }}</p>
       </div>
 

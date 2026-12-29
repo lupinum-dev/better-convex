@@ -136,10 +136,10 @@
   "dependencies": {
     "@lupinum/better-convex-vue": "workspace:*",
     "@nuxt/kit": "4.6.4",
-    "convex-helpers": "0.1.132",
+    "convex-helpers": "0.1.136",
     "defu": "6.1.7",
     "jiti": "2.7.0",
-    "jose": "6.2.15",
+    "jose": "6.3.1",
     "ohash": "2.0.12"
   },
   "devDependencies": {
@@ -166,12 +166,12 @@
     "arktype": "2.2.10",
     "better-auth": "1.7.32",
     "convex": "1.52.0",
-    "convex-test": "^0.0.67",
+    "convex-test": "^0.0.76",
     "eslint": "^10.14.0",
     "h3": "1.15.11",
     "happy-dom": "^21.0.4",
     "nuxt": "4.6.4",
-    "oxfmt": "^0.59.0",
+    "oxfmt": "^0.84.0",
     "pkg-pr-new": "0.0.96",
     "playwright": "^1.64.1",
     "publint": "0.3.25",
@@ -203,5 +203,5 @@
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },
-  "packageManager": "pnpm@11.21.0+sha512.521705bce689924eac72f5a3587122f362689ef6571e55ba80076fd637c11132ecffada26fad4ea79c485bfddbfd3d5a2a5b05805a77e893de71ec8a6cca3bb1"
+  "packageManager": "pnpm@11.29.1+sha512.c13adfdbf6ba9addb9714ca4dc9538819d49c16ed3f142ff1d509c259df825378f6884aa6c673b0c67ded5d08e7ca5e052393a4d638f72ef3981472989836c73"
 }

@@ -62,6 +62,7 @@ function:
 ```ts
 // convex/agents.ts
 import { defineTools } from '@lupinum/better-convex-agents'
+
 import { internal } from './_generated/api'
 import { fns } from './functions'
 import * as projects from './projects'

@@ -45,17 +45,12 @@ async function decide(accept: boolean) {
     <h1>Authorize MCP access</h1>
     <p v-if="loading">Verifying authorization request…</p>
     <section v-else-if="transaction" aria-label="Verified authorization request">
-      <p>
-        <strong>{{ transaction.clientName }}</strong> requests delegated access.
-      </p>
-      <p>
-        Resource: <code>{{ transaction.resource }}</code>
-      </p>
+      <p><strong>{{ transaction.clientName }}</strong> requests delegated access.</p>
+      <p>Resource: <code>{{ transaction.resource }}</code></p>
       <p>Scopes:</p>
       <ul>
         <li v-for="scope in transaction.scopes" :key="scope">
-          <code>{{ scope }}</code
-          >: {{ describeScope(scope) }}
+          <code>{{ scope }}</code>: {{ describeScope(scope) }}
         </li>
       </ul>
       <p>
