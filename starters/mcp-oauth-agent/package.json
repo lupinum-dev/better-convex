@@ -16,7 +16,7 @@
     "@better-auth/oauth-provider": "1.7.32",
     "@lupinum/better-convex-agents": "0.5.0",
     "@lupinum/better-convex-functions": "0.5.0",
-    "@lupinum/better-convex-nuxt": "1.5.1",
+    "@lupinum/better-convex-nuxt": "1.5.2",
     "@modelcontextprotocol/server": "2.3.1",
     "better-auth": "1.7.32",
     "convex": "1.52.0",
