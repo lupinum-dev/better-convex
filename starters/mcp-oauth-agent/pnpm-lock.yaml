@@ -21,8 +21,8 @@ importers:
         specifier: 0.5.0
         version: 0.5.0(convex@1.52.0)
       '@lupinum/better-convex-nuxt':
-        specifier: 1.5.1
-        version: 1.5.1(e58c01d6c5ad8c518d1fd0c2f8b9fde2)
+        specifier: 1.5.2
+        version: 1.5.2(8ae76732e8f3520a70f8568afb5d4b41)
       '@modelcontextprotocol/server':
         specifier: 2.3.1
         version: 2.3.1
@@ -650,8 +650,8 @@ packages:
     peerDependencies:
       convex: '>=1.48.0 <2'
 
-  '@lupinum/better-convex-nuxt@1.5.1':
-    resolution: {integrity: sha512-DvBgmhylcPi8TDXVKr3JkOKSn0Jcam1z+KrT6aTE4FjyvCEa4XFwXlf012R1rfO8/NiNn9sKlPPmNlrztIrhiw==}
+  '@lupinum/better-convex-nuxt@1.5.2':
+    resolution: {integrity: sha512-8AthlDOKO5Bepg+8fFFkb0C0YDhu44N5PKOiI3S79ux8hgeEuz35gUVUdqempdaVdAOXBWa3LKDldOW4GoRKkQ==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
@@ -668,8 +668,8 @@ packages:
       better-auth:
         optional: true
 
-  '@lupinum/better-convex-vue@1.5.1':
-    resolution: {integrity: sha512-RDtmQqrOKNltyz+FWMMS5agGUcLObtAJATZvUxHA4VVx2ycbb9qTe0p4EDNApVst1DdH/m7vqapwo/cgy+CnYg==}
+  '@lupinum/better-convex-vue@1.5.2':
+    resolution: {integrity: sha512-ihhNifiCIsrCq4pyJpOhsjND7+jVAtiE13c2zV39q7RzKzLYxMt1H6rcHJv1FI4qlsbICn+Lkr3AN1SaxUM4kA==}
     engines: {node: ^22.19.0 || ^24.11.0 || >=26.0.0}
     peerDependencies:
       convex: '>=1.48.0 <2'
@@ -1810,13 +1810,14 @@ packages:
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
 
-  convex-helpers@0.1.132:
-    resolution: {integrity: sha512-h5VZET4cGo7/gN0fkJCD8udIo7Eeks75XsiVyL09H+wK47KAEg1g0JthMYaUERyUfcIjXz9CYZZnipN1dkGPWQ==}
+  convex-helpers@0.1.136:
+    resolution: {integrity: sha512-GoveeoUdEyg0hpCNNAjAimgn4P3mx7f8Yy5oSISck9AquxfL3NbtQesUwhZLrDkCWasK2i1COjb7ZjQseonovA==}
     hasBin: true
     peerDependencies:
       '@standard-schema/spec': ^1.0.0
       convex: ^1.46.0
       hono: ^4.0.5
+      prettier: ^3.0.0
       react: ^17.0.2 || ^18.0.0 || ^19.0.0
       typescript: ^5.5 || ^6.0.0 || ^7.0.0
       zod: ^3.25.0 || ^4.0.0
@@ -1824,6 +1825,8 @@ packages:
       '@standard-schema/spec':
         optional: true
       hono:
+        optional: true
+      prettier:
         optional: true
       react:
         optional: true
@@ -2315,9 +2318,6 @@ packages:
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
-
-  jose@6.2.15:
-    resolution: {integrity: sha512-qdF6ewcZARtef63fJ9AKKZPgxw+t7USH6HLXYcD4CrdmSvDp79rpJSPFEKc90QBeGS63u1KQtN2MZQHC0yDIzA==}
 
   jose@6.3.1:
     resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
@@ -4072,15 +4072,15 @@ snapshots:
     dependencies:
       convex: 1.52.0
 
-  '@lupinum/better-convex-nuxt@1.5.1(e58c01d6c5ad8c518d1fd0c2f8b9fde2)':
+  '@lupinum/better-convex-nuxt@1.5.2(8ae76732e8f3520a70f8568afb5d4b41)':
     dependencies:
-      '@lupinum/better-convex-vue': 1.5.1(convex@1.52.0)(vue@3.5.44(typescript@5.9.3))
+      '@lupinum/better-convex-vue': 1.5.2(convex@1.52.0)(vue@3.5.44(typescript@5.9.3))
       '@nuxt/kit': 4.6.4(@nuxt/schema@4.6.4)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.3)(mlly@1.8.2)(rolldown@1.2.19)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.71.1)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)))
       convex: 1.52.0
-      convex-helpers: 0.1.132(@standard-schema/spec@1.1.0)(convex@1.52.0)(typescript@5.9.3)(zod@4.6.7)
+      convex-helpers: 0.1.136(@standard-schema/spec@1.1.0)(convex@1.52.0)(prettier@3.10.3)(typescript@5.9.3)(zod@4.6.7)
       defu: 6.1.7
       jiti: 2.7.0
-      jose: 6.2.15
+      jose: 6.3.1
       nuxt: 4.6.4(@babel/plugin-syntax-jsx@7.29.17(@babel/core@7.29.21(supports-color@10.2.2)))(@babel/plugin-syntax-typescript@7.29.17(@babel/core@7.29.21(supports-color@10.2.2)))(@oxc-project/types@0.164.0)(@types/node@22.20.8)(@vue/compiler-sfc@3.5.48)(acorn@8.19.2)(bare-buffer@3.7.4)(confbox@0.3.2)(db0@0.3.4)(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.2)(lightningcss@1.33.0)(mlly@1.8.2)(rolldown@1.2.19)(rollup-plugin-visualizer@7.3.0(rolldown@1.2.19)(rollup@4.71.1))(rollup@4.71.1)(srvx@1.0.11)(supports-color@10.2.2)(terser@5.51.4)(typescript@5.9.3)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4))(vue-tsc@3.4.4(typescript@5.9.3))
       ohash: 2.0.12
     optionalDependencies:
@@ -4097,6 +4097,7 @@ snapshots:
       - magic-string
       - mlly
       - oxc-parser
+      - prettier
       - react
       - rolldown
       - typescript
@@ -4104,7 +4105,7 @@ snapshots:
       - vue
       - zod
 
-  '@lupinum/better-convex-vue@1.5.1(convex@1.52.0)(vue@3.5.44(typescript@5.9.3))':
+  '@lupinum/better-convex-vue@1.5.2(convex@1.52.0)(vue@3.5.44(typescript@5.9.3))':
     dependencies:
       '@standard-schema/spec': 1.1.0
       convex: 1.52.0
@@ -5361,11 +5362,12 @@ snapshots:
 
   convert-source-map@2.0.0: {}
 
-  convex-helpers@0.1.132(@standard-schema/spec@1.1.0)(convex@1.52.0)(typescript@5.9.3)(zod@4.6.7):
+  convex-helpers@0.1.136(@standard-schema/spec@1.1.0)(convex@1.52.0)(prettier@3.10.3)(typescript@5.9.3)(zod@4.6.7):
     dependencies:
       convex: 1.52.0
     optionalDependencies:
       '@standard-schema/spec': 1.1.0
+      prettier: 3.10.3
       typescript: 5.9.3
       zod: 4.6.7
 
@@ -5806,8 +5808,6 @@ snapshots:
   isexe@4.0.0: {}
 
   jiti@2.7.0: {}
-
-  jose@6.2.15: {}
 
   jose@6.3.1: {}
 
