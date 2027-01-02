@@ -17,7 +17,7 @@ allowBuilds:
 overrides:
   # Security floor: @vercel/nft (through nitropack) still pins tar 7.
   # Remove when it requires tar >=8.0.2.
-  tar: 8.2.3
+  tar: 8.2.4
   # Several compiler/build owners pin the vulnerable patch exactly.
   # Remove when clean resolution selects source-map-js >=1.2.2 without this pin.
   source-map-js: 1.3.0

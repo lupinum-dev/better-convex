@@ -31,7 +31,7 @@ overrides:
   hono: 4.13.28
   # Security floor: @vercel/nft (through nitropack) still pins tar 7.
   # Remove when it requires tar >=8.0.2.
-  tar: 8.2.3
+  tar: 8.2.4
 
 # Only these dependencies may run install scripts.
 allowBuilds:
